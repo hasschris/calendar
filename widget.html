@@ -1,0 +1,185 @@
+<!DOCTYPE html>
+<html lang="en-GB"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Calendar widget</title>
+<style>body{margin:0;background:#0a2540;color:#fff;font:16px/1.55 system-ui,sans-serif;padding:24px max(16px,env(safe-area-inset-left))}
+h1{font-weight:300;font-size:32px;margin:0 0 8px}ol{padding-left:22px}li{margin:6px 0}
+button{min-height:50px;padding:0 22px;border-radius:12px;border:0;background:#ff5c8a;color:#2a0612;font:700 17px system-ui;margin:8px 0 16px}
+textarea{width:100%;height:40vh;border-radius:12px;border:0;padding:12px;font:13px ui-monospace,monospace;box-sizing:border-box}</style></head>
+<body><h1>Calendar widget</h1>
+<ol><li>Tap <b>Copy the widget code</b>.</li><li>Open Scriptable, tap <b>+</b>, paste, and name it <b>Calendar</b>.</li>
+<li>Tap the play button once to sign in to Microsoft.</li><li>Add a small Scriptable widget to your Home Screen, press and hold it, choose <b>Edit Widget</b>, and pick <b>Calendar</b> as the script.</li></ol>
+<button id="c">Copy the widget code</button>
+<textarea id="t" readonly>// Calendar widget for Scriptable: a small (2x2) Home Screen widget
+// showing today&#x27;s day and date and your next events, in your Outlook colours.
+// First time: run this script once inside the Scriptable app to sign in.
+
+const CLIENT_ID = &#x27;c0a5e853-c137-4a35-9a1e-73887e85ce21&#x27;;
+const TENANT_ID = &#x27;5a0985df-7a8d-4ab8-a3c0-3e279e79695e&#x27;;
+const APP_URL = &#x27;https://hasschris.github.io/calendar/&#x27;;
+const SCOPE = &#x27;offline_access User.Read Calendars.Read MailboxSettings.Read&#x27;;
+const KEY = &#x27;stmarys-calendar-refresh-token&#x27;;
+const AUTH = `https://login.microsoftonline.com/${TENANT_ID}/oauth2/v2.0`;
+
+const PRESET = {
+  preset0:&#x27;#e74856&#x27;, preset1:&#x27;#f7630c&#x27;, preset2:&#x27;#a5663e&#x27;, preset3:&#x27;#f2c80f&#x27;, preset4:&#x27;#13a10e&#x27;,
+  preset5:&#x27;#00b7c3&#x27;, preset6:&#x27;#8d9a3a&#x27;, preset7:&#x27;#4f6bed&#x27;, preset8:&#x27;#8764b8&#x27;, preset9:&#x27;#c239b3&#x27;,
+  preset10:&#x27;#69797e&#x27;, preset11:&#x27;#4c5a66&#x27;, preset12:&#x27;#8a8886&#x27;, preset13:&#x27;#5d5a58&#x27;, preset14:&#x27;#323130&#x27;,
+  preset15:&#x27;#a4262c&#x27;, preset16:&#x27;#ca5010&#x27;, preset17:&#x27;#8e562e&#x27;, preset18:&#x27;#c19c00&#x27;, preset19:&#x27;#0b6a0b&#x27;,
+  preset20:&#x27;#038387&#x27;, preset21:&#x27;#5c6b2a&#x27;, preset22:&#x27;#2b3f9b&#x27;, preset23:&#x27;#5c2e91&#x27;, preset24:&#x27;#9e1e69&#x27;
+};
+const NOCOL = &#x27;#3a6ea5&#x27;;
+const DAYS = [&#x27;Sunday&#x27;,&#x27;Monday&#x27;,&#x27;Tuesday&#x27;,&#x27;Wednesday&#x27;,&#x27;Thursday&#x27;,&#x27;Friday&#x27;,&#x27;Saturday&#x27;];
+const MONTHS = [&#x27;January&#x27;,&#x27;February&#x27;,&#x27;March&#x27;,&#x27;April&#x27;,&#x27;May&#x27;,&#x27;June&#x27;,&#x27;July&#x27;,&#x27;August&#x27;,&#x27;September&#x27;,&#x27;October&#x27;,&#x27;November&#x27;,&#x27;December&#x27;];
+const PRE = /^\s*\d{1,2}(?:[.:]\d{2})?\s?(?:am|pm)\.?\s*/i;
+
+const fm = FileManager.local();
+const cachePath = fm.joinPath(fm.documentsDirectory(), &#x27;calendar-widget-cache.json&#x27;);
+const pad = n =&gt; String(n).padStart(2, &#x27;0&#x27;);
+const ymd = d =&gt; `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+const t12 = h =&gt; { const m = Math.round(h * 60), hh = Math.floor(m / 60) % 24, mm = m % 60; return (hh % 12 || 12) + (mm ? &#x27;.&#x27; + pad(mm) : &#x27;&#x27;) + (hh &lt; 12 ? &#x27;am&#x27; : &#x27;pm&#x27;); };
+const wait = ms =&gt; new Promise(r =&gt; { const t = new Timer(); t.timeInterval = ms; t.schedule(r); });
+
+function form(obj) { return Object.entries(obj).map(([k, v]) =&gt; `${k}=${encodeURIComponent(v)}`).join(&#x27;&amp;&#x27;); }
+async function post(url, obj) {
+  const r = new Request(url); r.method = &#x27;POST&#x27;;
+  r.headers = { &#x27;Content-Type&#x27;: &#x27;application/x-www-form-urlencoded&#x27; };
+  r.body = form(obj);
+  return r.loadJSON();
+}
+
+async function signIn() {
+  const d = await post(`${AUTH}/devicecode`, { client_id: CLIENT_ID, scope: SCOPE });
+  if (!d.user_code) throw new Error(d.error_description || &#x27;Microsoft didn’t give a sign-in code.&#x27;);
+  Pasteboard.copy(d.user_code);
+  const a = new Alert();
+  a.title = &#x27;Sign in to Microsoft&#x27;;
+  a.message = `Your code is ${d.user_code}. It’s already copied.\n\nTap Open, paste the code, sign in with your St Mary’s account, then come back to Scriptable.`;
+  a.addAction(&#x27;Open&#x27;); a.addCancelAction(&#x27;Cancel&#x27;);
+  if (await a.presentAlert() === -1) throw new Error(&#x27;Sign-in cancelled.&#x27;);
+  Safari.open(d.verification_uri);
+  const b = new Alert();
+  b.title = &#x27;Finished signing in?&#x27;;
+  b.message = &#x27;Tap Done once Microsoft says you’re signed in.&#x27;;
+  b.addAction(&#x27;Done&#x27;); b.addCancelAction(&#x27;Cancel&#x27;);
+  if (await b.presentAlert() === -1) throw new Error(&#x27;Sign-in cancelled.&#x27;);
+  for (let i = 0; i &lt; 20; i++) {
+    const t = await post(`${AUTH}/token`, { grant_type: &#x27;urn:ietf:params:oauth:grant-type:device_code&#x27;, client_id: CLIENT_ID, device_code: d.device_code });
+    if (t.access_token) { Keychain.set(KEY, t.refresh_token); return t.access_token; }
+    if (t.error !== &#x27;authorization_pending&#x27; &amp;&amp; t.error !== &#x27;slow_down&#x27;) throw new Error(t.error_description || t.error);
+    await wait((d.interval || 5) * 1000);
+  }
+  throw new Error(&#x27;Sign-in took too long. Please run the script again.&#x27;);
+}
+
+async function accessToken() {
+  if (!Keychain.contains(KEY)) {
+    if (config.runsInWidget) return null;
+    return signIn();
+  }
+  const t = await post(`${AUTH}/token`, { grant_type: &#x27;refresh_token&#x27;, client_id: CLIENT_ID, scope: SCOPE, refresh_token: Keychain.get(KEY) });
+  if (t.access_token) { if (t.refresh_token) Keychain.set(KEY, t.refresh_token); return t.access_token; }
+  if (/invalid_grant|interaction_required/.test(t.error || &#x27;&#x27;)) { Keychain.remove(KEY); if (!config.runsInWidget) return signIn(); return null; }
+  throw new Error(t.error_description || &#x27;Couldn’t reach Microsoft.&#x27;);
+}
+
+async function graph(path, tok) {
+  const r = new Request(&#x27;https://graph.microsoft.com/v1.0&#x27; + path);
+  r.headers = { Authorization: &#x27;Bearer &#x27; + tok, Prefer: &#x27;outlook.timezone=&quot;Europe/London&quot;&#x27; };
+  return r.loadJSON();
+}
+
+async function loadData() {
+  const tok = await accessToken();
+  if (!tok) return { needsSignIn: true };
+  const now = new Date();
+  const from = ymd(now), to = ymd(new Date(now.getFullYear(), now.getMonth(), now.getDate() + 2));
+  const [ev, cats] = await Promise.all([
+    graph(`/me/calendarView?startDateTime=${from}T00:00:00&amp;endDateTime=${to}T00:00:00&amp;$select=subject,start,end,isAllDay,categories,isCancelled&amp;$orderby=start/dateTime&amp;$top=60`, tok),
+    graph(&#x27;/me/outlook/masterCategories&#x27;, tok)
+  ]);
+  if (ev.error) throw new Error(ev.error.message);
+  const colours = {};
+  for (const c of cats.value || []) colours[c.displayName.toLowerCase()] = PRESET[c.color] || NOCOL;
+  const events = (ev.value || []).filter(e =&gt; !e.isCancelled).map(e =&gt; {
+    const [sd, st] = e.start.dateTime.split(&#x27;T&#x27;), [ed, et] = e.end.dateTime.split(&#x27;T&#x27;);
+    const h = t =&gt; { const [a, b] = t.split(&#x27;:&#x27;).map(Number); return a + b / 60; };
+    const col = (e.categories || []).map(c =&gt; colours[c.toLowerCase()]).find(Boolean) || NOCOL;
+    return { title: (e.subject || &#x27;(No title)&#x27;).replace(/\*\*/g, &#x27;&#x27;).replace(PRE, &#x27;&#x27;).trim() || &#x27;(No title)&#x27;, date: sd, endDate: ed, s: e.isAllDay ? 0 : h(st), e: e.isAllDay ? 24 : (ed !== sd ? 24 : h(et)), allDay: !!e.isAllDay, col };
+  });
+  const data = { at: Date.now(), events };
+  fm.writeString(cachePath, JSON.stringify(data));
+  return data;
+}
+
+function build(data, note) {
+  const w = new ListWidget();
+  const g = new LinearGradient();
+  g.colors = [new Color(&#x27;#123461&#x27;), new Color(&#x27;#0a2540&#x27;)]; g.locations = [0, 1];
+  w.backgroundGradient = g;
+  w.setPadding(13, 14, 12, 14);
+  w.url = APP_URL;
+  w.refreshAfterDate = new Date(Date.now() + 15 * 60 * 1000);
+
+  const now = new Date(), td = ymd(now);
+  const head = w.addStack(); head.centerAlignContent();
+  const num = head.addText(String(now.getDate()));
+  num.font = Font.lightSystemFont(36); num.textColor = Color.white(); num.minimumScaleFactor = .8;
+  head.addSpacer(8);
+  const col = head.addStack(); col.layoutVertically();
+  const day = col.addText(DAYS[now.getDay()]);
+  day.font = Font.boldSystemFont(14); day.textColor = new Color(&#x27;#ff8fab&#x27;); day.lineLimit = 1; day.minimumScaleFactor = .7;
+  const mon = col.addText(MONTHS[now.getMonth()]);
+  mon.font = Font.mediumSystemFont(12); mon.textColor = new Color(&#x27;#b9c9db&#x27;); mon.lineLimit = 1;
+  w.addSpacer(8);
+
+  if (data.needsSignIn) {
+    const t = w.addText(&#x27;Open Scriptable and run this script once to sign in.&#x27;);
+    t.font = Font.systemFont(12); t.textColor = new Color(&#x27;#b9c9db&#x27;);
+    w.addSpacer();
+    return w;
+  }
+
+  const nowH = now.getHours() + now.getMinutes() / 60;
+  const today = data.events.filter(e =&gt; (e.allDay ? e.date &lt;= td &amp;&amp; td &lt; e.endDate : e.date === td) &amp;&amp; (e.allDay || e.e &gt; nowH));
+  let list = today, label = &#x27;&#x27;;
+  if (!list.length) {
+    const tm = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1), tms = ymd(tm);
+    list = data.events.filter(e =&gt; e.allDay ? e.date &lt;= tms &amp;&amp; tms &lt; e.endDate : e.date === tms);
+    label = list.length ? &#x27;Tomorrow&#x27; : &#x27;&#x27;;
+  }
+  if (label) { const l = w.addText(label); l.font = Font.semiboldSystemFont(11); l.textColor = new Color(&#x27;#8fd3ff&#x27;); w.addSpacer(3); }
+  if (!list.length) {
+    const t = w.addText(&#x27;Nothing else today&#x27;);
+    t.font = Font.systemFont(13); t.textColor = new Color(&#x27;#b9c9db&#x27;);
+  }
+  for (const e of list.slice(0, 3)) {
+    const row = w.addStack(); row.centerAlignContent();
+    const bar = row.addStack(); bar.size = new Size(4, 26); bar.cornerRadius = 2; bar.backgroundColor = new Color(e.col);
+    row.addSpacer(6);
+    const txt = row.addStack(); txt.layoutVertically();
+    const time = txt.addText(e.allDay ? &#x27;All day&#x27; : t12(e.s));
+    time.font = Font.semiboldSystemFont(10); time.textColor = new Color(&#x27;#8fd3ff&#x27;);
+    const title = txt.addText(e.title);
+    title.font = Font.semiboldSystemFont(12); title.textColor = Color.white(); title.lineLimit = 1;
+    w.addSpacer(4);
+  }
+  if (list.length &gt; 3) { const m = w.addText(`${list.length - 3} more`); m.font = Font.systemFont(10); m.textColor = new Color(&#x27;#b9c9db&#x27;); }
+  w.addSpacer();
+  if (note) { const n = w.addText(note); n.font = Font.systemFont(9); n.textColor = new Color(&#x27;#b9c9db&#x27;); }
+  return w;
+}
+
+let data, note = &#x27;&#x27;;
+try { data = await loadData(); }
+catch (e) {
+  if (fm.fileExists(cachePath)) { data = JSON.parse(fm.readString(cachePath)); note = &#x27;Offline, showing saved events&#x27;; }
+  else if (!config.runsInWidget) { const a = new Alert(); a.title = &#x27;Calendar widget&#x27;; a.message = e.message; a.addAction(&#x27;OK&#x27;); await a.presentAlert(); data = { events: [] }; }
+  else data = { events: [] };
+}
+const widget = build(data, note);
+if (config.runsInWidget) Script.setWidget(widget);
+else await widget.presentSmall();
+Script.complete();
+</textarea>
+<script>document.getElementById('c').onclick=async()=>{const t=document.getElementById('t');try{await navigator.clipboard.writeText(t.value);document.getElementById('c').textContent='Copied';}catch(e){t.select();document.execCommand('copy');document.getElementById('c').textContent='Copied';}};</script>
+</body></html>

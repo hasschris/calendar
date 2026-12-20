@@ -1,0 +1,191 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Calendar</title>
+<meta name="theme-color" content="#0a2540">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Calendar">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" type="image/png" href="favicon-64.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@300;400;600;700&family=Barlow+Semi+Condensed:wght@500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+
+<section id="signin" hidden>
+  <img src="icon-round.svg" alt="" width="120" height="120">
+  <h1>Calendar</h1>
+  <p>Your St Mary’s Outlook calendar, seven days at a glance.</p>
+  <button class="big-btn" id="login">Sign in with Microsoft</button>
+  <p class="err" id="login-err" hidden></p>
+</section>
+
+<div id="app" hidden>
+  <header>
+    <div class="top">
+      <button class="ib menu" id="menu" aria-label="Menu" aria-expanded="false"><svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></svg><i class="dot" id="dot" hidden></i></button>
+      <button class="ib arrow" id="prev" aria-label="Previous"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button>
+      <h1 id="title"></h1>
+      <button class="ib arrow" id="next" aria-label="Next"><svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></button>
+      <button class="ib today" id="today" aria-label="Go to today"><svg viewBox="0 0 24 24"><rect x="4" y="5.5" width="16" height="14.5" rx="2.5"/><path d="M4 10h16M8.5 3.5v4M15.5 3.5v4"/></svg><b id="todayNum"></b></button>
+      <button class="ib add" id="new" aria-label="New event"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button>
+    </div>
+    <div class="days" id="days"></div>
+    <div class="alld" id="alld" hidden></div>
+    <div class="dayhead" id="dayhead" hidden></div>
+    <div class="mhead" id="mhead" hidden><span>Mon</span><span>Tue</span><span>Wed</span><span>Thu</span><span>Fri</span><span>Sat</span><span>Sun</span></div>
+  </header>
+
+  <main id="views">
+    <div class="tgrid" id="grid"></div>
+    <div class="tgrid big" id="dayv" hidden></div>
+    <div id="list" hidden></div>
+    <div id="month" hidden></div>
+  </main>
+</div>
+
+<!-- Pop-out menu -->
+<div class="drawer-wrap" id="drawer" hidden>
+  <nav class="drawer" aria-label="Menu">
+    <div class="dr-today">
+      <p class="dr-date" id="dr-date"></p>
+      <p class="dr-wx" id="dr-wx"></p>
+    </div>
+    <div class="dr-views" role="group" aria-label="View">
+      <button data-view="day"><svg viewBox="0 0 24 24"><rect x="5" y="4" width="14" height="16" rx="2"/><path d="M8 9h8M8 13h5"/></svg>Day</button>
+      <button data-view="week"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M7.5 5v14M12 5v14M16.5 5v14"/></svg>Week</button>
+      <button data-view="list"><svg viewBox="0 0 24 24"><path d="M9 7h11M9 12h11M9 17h11"/><circle cx="5" cy="7" r="1.2"/><circle cx="5" cy="12" r="1.2"/><circle cx="5" cy="17" r="1.2"/></svg>List</button>
+      <button data-view="month"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9.5h18M3 14.5h18M9 9.5V20M15 9.5V20"/></svg>Month</button>
+    </div>
+    <button class="dr-row" id="dr-search"><svg viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5l5 5"/></svg>Search events</button>
+    <div class="dr-go">
+      <p>Go to a date</p>
+      <div class="mini dark" id="dr-mini"></div>
+    </div>
+    <div class="dr-sync">
+      <p id="sync-text"></p>
+      <button id="refresh">Refresh now</button>
+    </div>
+    <div class="dr-foot">
+      <p id="who"></p>
+      <button id="logout">Sign out</button>
+      <p class="credit">Weather by Open-Meteo.com. Addresses from OpenStreetMap.</p>
+    </div>
+  </nav>
+</div>
+
+<!-- Event, form and search sheet -->
+<div class="sheet" id="sheet" hidden>
+  <div class="panel" role="dialog" aria-modal="true" aria-labelledby="s-h">
+
+    <div id="s-view">
+      <div class="sv-head"><i class="sv-col" id="s-col"></i><h2 id="s-h"></h2></div>
+      <p class="when" id="s-when"></p>
+      <p class="when" id="s-rep" hidden></p>
+      <div class="opts" id="s-cats"></div>
+      <div class="teams" id="s-teams" hidden>
+        <p><b>Microsoft Teams meeting</b></p>
+        <div class="teams-btns">
+          <a class="tbtn primary-a" id="s-join" href="#" target="_blank" rel="noopener">Join</a>
+          <button class="tbtn" id="s-share">Share invitation</button>
+          <button class="tbtn" id="s-copy">Copy link</button>
+        </div>
+        <p class="hint" id="s-teams-wait" hidden>Teams is setting up the link. It will appear here in a moment.</p>
+      </div>
+      <a class="inforow" id="s-addr" href="#" target="_blank" rel="noopener" hidden><svg viewBox="0 0 24 24"><path d="M12 21s-7-6.2-7-11.5A7 7 0 0 1 19 9.5C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></svg><span></span></a>
+      <a class="inforow" id="s-web" href="#" target="_blank" rel="noopener" hidden><svg viewBox="0 0 24 24"><path d="M10 14a4.5 4.5 0 0 0 6.4 0l3-3a4.5 4.5 0 0 0-6.4-6.4l-1 1"/><path d="M14 10a4.5 4.5 0 0 0-6.4 0l-3 3a4.5 4.5 0 0 0 6.4 6.4l1-1"/></svg><span></span></a>
+      <div class="lab-row"><p class="lab">Notes</p><span class="saved" id="s-saved"></span></div>
+      <div class="notes" id="s-notes"></div>
+      <p class="hint" id="s-teamsnote" hidden>The Teams joining details are kept safely at the end of the notes in Outlook.</p>
+      <div class="acts">
+        <button class="danger" id="s-del">Delete</button>
+        <button class="ghost" id="s-edit">Edit details</button>
+        <button class="primary" id="s-done">Done</button>
+      </div>
+    </div>
+
+    <div id="s-search" hidden>
+      <h2>Search</h2>
+      <label class="fld"><span>Look for</span><input id="q" type="search" autocomplete="off" enterkeyhint="search" placeholder="Title, place or notes"></label>
+      <p class="hint" id="q-count" role="status"></p>
+      <div id="q-res"></div>
+      <div class="acts"><button class="primary" type="button" id="q-close">Close</button></div>
+    </div>
+
+    <form id="s-form" hidden novalidate>
+      <h2 id="f-h">New event</h2>
+      <label class="fld"><span>Title</span><input id="f-title" type="text" autocomplete="off" placeholder="What is it?"></label>
+      <p class="preview" id="f-preview"></p>
+
+      <div id="f-datebox">
+        <label class="fld"><span>Date</span><input id="f-date" type="text" autocomplete="off" enterkeyhint="done" placeholder="Type a date, or pick one below"></label>
+        <p class="hint" id="f-hint" role="status"></p>
+        <div class="mini" id="f-mini"></div>
+      </div>
+
+      <label class="switch"><input type="checkbox" id="f-allday"><span></span>All day</label>
+      <div class="two" id="f-times">
+        <label class="fld"><span>Starts</span><input id="f-start" type="time" step="300"></label>
+        <label class="fld"><span>Ends</span><input id="f-end" type="time" step="300"></label>
+      </div>
+
+      <fieldset><legend>Colour</legend><div class="opts" id="f-cats"></div></fieldset>
+
+      <div class="fld loc">
+        <label for="f-loc"><span>Address or place</span></label>
+        <input id="f-loc" type="text" autocomplete="off" placeholder="Start typing an address">
+        <div class="sugg" id="f-sugg" hidden></div>
+      </div>
+      <label class="fld"><span>Website</span><input id="f-web" type="url" inputmode="url" autocomplete="off" placeholder="https://"></label>
+
+      <label class="switch" id="f-teamsbox"><input type="checkbox" id="f-teams"><span></span>Microsoft Teams video meeting</label>
+
+      <div id="f-repbox">
+        <label class="fld"><span>Repeat</span><select id="f-rep"></select></label>
+        <div class="custom" id="f-custom" hidden>
+          <div class="every"><span>Every</span><input id="f-int" type="number" min="1" max="99" value="1" inputmode="numeric"><select id="f-unit"><option value="day">day(s)</option><option value="week">week(s)</option><option value="month">month(s)</option><option value="year">year(s)</option></select></div>
+          <div class="dows" id="f-dows"></div>
+          <div class="mopts" id="f-mopts"></div>
+        </div>
+        <div class="ends" id="f-ends" hidden>
+          <label class="fld"><span>Ends</span><select id="f-endtype"><option value="never">Never</option><option value="date">On a date</option><option value="count">After a number of times</option></select></label>
+          <label class="fld" id="f-untilbox" hidden><span>Last date</span><input id="f-until" type="text" autocomplete="off" placeholder="e.g. 31/7/27"></label>
+          <label class="fld" id="f-countbox" hidden><span>How many times</span><input id="f-count" type="number" min="1" max="999" value="10" inputmode="numeric"></label>
+        </div>
+      </div>
+
+      <div class="lab-row"><p class="lab">Notes</p></div>
+      <div class="notes" id="f-notes"></div>
+
+      <p class="warn" id="f-note" hidden></p>
+      <p class="warn" id="f-warn" hidden></p>
+      <div class="acts">
+        <button class="ghost" type="button" id="f-cancel">Cancel</button>
+        <button class="primary" type="submit" id="f-save">Add event</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- Small question box -->
+<div class="ask" id="ask" hidden>
+  <div class="ask-box" role="alertdialog" aria-modal="true" aria-labelledby="ask-h">
+    <h3 id="ask-h"></h3>
+    <p id="ask-p"></p>
+    <div class="ask-btns" id="ask-btns"></div>
+  </div>
+</div>
+
+<div class="toast" id="toast" role="status" hidden><span id="toast-t"></span><button id="toast-b" hidden></button></div>
+
+<script src="msal-browser.min.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
