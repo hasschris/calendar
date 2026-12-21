@@ -20,14 +20,15 @@ const SCOPE = &#x27;offline_access User.Read Calendars.Read MailboxSettings.Read
 const KEY = &#x27;stmarys-calendar-refresh-token&#x27;;
 const AUTH = `https://login.microsoftonline.com/${TENANT_ID}/oauth2/v2.0`;
 
+// Outlook&#x27;s 25 category colours, in the same softer shades the app uses.
 const PRESET = {
-  preset0:&#x27;#e74856&#x27;, preset1:&#x27;#f7630c&#x27;, preset2:&#x27;#a5663e&#x27;, preset3:&#x27;#f2c80f&#x27;, preset4:&#x27;#13a10e&#x27;,
-  preset5:&#x27;#00b7c3&#x27;, preset6:&#x27;#8d9a3a&#x27;, preset7:&#x27;#4f6bed&#x27;, preset8:&#x27;#8764b8&#x27;, preset9:&#x27;#c239b3&#x27;,
-  preset10:&#x27;#69797e&#x27;, preset11:&#x27;#4c5a66&#x27;, preset12:&#x27;#8a8886&#x27;, preset13:&#x27;#5d5a58&#x27;, preset14:&#x27;#323130&#x27;,
-  preset15:&#x27;#a4262c&#x27;, preset16:&#x27;#ca5010&#x27;, preset17:&#x27;#8e562e&#x27;, preset18:&#x27;#c19c00&#x27;, preset19:&#x27;#0b6a0b&#x27;,
-  preset20:&#x27;#038387&#x27;, preset21:&#x27;#5c6b2a&#x27;, preset22:&#x27;#2b3f9b&#x27;, preset23:&#x27;#5c2e91&#x27;, preset24:&#x27;#9e1e69&#x27;
+  preset0:&#x27;#e5484d&#x27;, preset1:&#x27;#f2853c&#x27;, preset2:&#x27;#a8714a&#x27;, preset3:&#x27;#f5c84c&#x27;, preset4:&#x27;#43b05c&#x27;,
+  preset5:&#x27;#19a7a0&#x27;, preset6:&#x27;#8f9a3c&#x27;, preset7:&#x27;#4f9de0&#x27;, preset8:&#x27;#7b5cd6&#x27;, preset9:&#x27;#c2417f&#x27;,
+  preset10:&#x27;#7d8ea3&#x27;, preset11:&#x27;#52606f&#x27;, preset12:&#x27;#9aa1a9&#x27;, preset13:&#x27;#6b7178&#x27;, preset14:&#x27;#3a3f45&#x27;,
+  preset15:&#x27;#b4363c&#x27;, preset16:&#x27;#d4692a&#x27;, preset17:&#x27;#7a5235&#x27;, preset18:&#x27;#c9a22a&#x27;, preset19:&#x27;#2f8a46&#x27;,
+  preset20:&#x27;#137f7a&#x27;, preset21:&#x27;#6b7430&#x27;, preset22:&#x27;#2f62b8&#x27;, preset23:&#x27;#5b3fa8&#x27;, preset24:&#x27;#962f63&#x27;
 };
-const NOCOL = &#x27;#3a6ea5&#x27;;
+const NOCOL = &#x27;#8a99b0&#x27;;
 const DAYS = [&#x27;Sunday&#x27;,&#x27;Monday&#x27;,&#x27;Tuesday&#x27;,&#x27;Wednesday&#x27;,&#x27;Thursday&#x27;,&#x27;Friday&#x27;,&#x27;Saturday&#x27;];
 const MONTHS = [&#x27;January&#x27;,&#x27;February&#x27;,&#x27;March&#x27;,&#x27;April&#x27;,&#x27;May&#x27;,&#x27;June&#x27;,&#x27;July&#x27;,&#x27;August&#x27;,&#x27;September&#x27;,&#x27;October&#x27;,&#x27;November&#x27;,&#x27;December&#x27;];
 const PRE = /^\s*\d{1,2}(?:[.:]\d{2})?\s?(?:am|pm)\.?\s*/i;

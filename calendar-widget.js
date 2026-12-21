@@ -9,14 +9,15 @@ const SCOPE = 'offline_access User.Read Calendars.Read MailboxSettings.Read';
 const KEY = 'stmarys-calendar-refresh-token';
 const AUTH = `https://login.microsoftonline.com/${TENANT_ID}/oauth2/v2.0`;
 
+// Outlook's 25 category colours, in the same softer shades the app uses.
 const PRESET = {
-  preset0:'#e74856', preset1:'#f7630c', preset2:'#a5663e', preset3:'#f2c80f', preset4:'#13a10e',
-  preset5:'#00b7c3', preset6:'#8d9a3a', preset7:'#4f6bed', preset8:'#8764b8', preset9:'#c239b3',
-  preset10:'#69797e', preset11:'#4c5a66', preset12:'#8a8886', preset13:'#5d5a58', preset14:'#323130',
-  preset15:'#a4262c', preset16:'#ca5010', preset17:'#8e562e', preset18:'#c19c00', preset19:'#0b6a0b',
-  preset20:'#038387', preset21:'#5c6b2a', preset22:'#2b3f9b', preset23:'#5c2e91', preset24:'#9e1e69'
+  preset0:'#e5484d', preset1:'#f2853c', preset2:'#a8714a', preset3:'#f5c84c', preset4:'#43b05c',
+  preset5:'#19a7a0', preset6:'#8f9a3c', preset7:'#4f9de0', preset8:'#7b5cd6', preset9:'#c2417f',
+  preset10:'#7d8ea3', preset11:'#52606f', preset12:'#9aa1a9', preset13:'#6b7178', preset14:'#3a3f45',
+  preset15:'#b4363c', preset16:'#d4692a', preset17:'#7a5235', preset18:'#c9a22a', preset19:'#2f8a46',
+  preset20:'#137f7a', preset21:'#6b7430', preset22:'#2f62b8', preset23:'#5b3fa8', preset24:'#962f63'
 };
-const NOCOL = '#3a6ea5';
+const NOCOL = '#8a99b0';
 const DAYS = ['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'];
 const MONTHS = ['January','February','March','April','May','June','July','August','September','October','November','December'];
 const PRE = /^\s*\d{1,2}(?:[.:]\d{2})?\s?(?:am|pm)\.?\s*/i;

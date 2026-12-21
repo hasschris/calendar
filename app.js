@@ -16,20 +16,27 @@ const POLL = 30 * 1000;   // check Outlook for changes every 30 seconds while op
 
 const CATDEF = [
   { name: 'Services and worship', preset: 'preset8' },
-  { name: 'Pastoral and groups', preset: 'preset5' },
+  { name: 'Pastoral and groups', preset: 'preset7' },
   { name: 'Home and family', preset: 'preset1' },
-  { name: 'Deliveries', preset: 'preset10' },
+  { name: 'Deliveries', preset: 'preset3' },
   { name: 'Rest and time off', preset: 'preset4' },
   { name: 'Red category', label: 'Reminders', preset: 'preset0' }
 ];
-const PRESET = {
-  preset0:'#e74856', preset1:'#f7630c', preset2:'#a5663e', preset3:'#f2c80f', preset4:'#13a10e',
-  preset5:'#00b7c3', preset6:'#8d9a3a', preset7:'#4f6bed', preset8:'#8764b8', preset9:'#c239b3',
-  preset10:'#69797e', preset11:'#4c5a66', preset12:'#8a8886', preset13:'#5d5a58', preset14:'#323130',
-  preset15:'#a4262c', preset16:'#ca5010', preset17:'#8e562e', preset18:'#c19c00', preset19:'#0b6a0b',
-  preset20:'#038387', preset21:'#5c6b2a', preset22:'#2b3f9b', preset23:'#5c2e91', preset24:'#9e1e69'
-};
-const NOCOL = '#3a6ea5';
+// Outlook's 25 category colours, shown in softer shades that suit the app.
+// Outlook shows its own version of the same colour, so purple is purple everywhere.
+const SHADES = [
+  ['preset0', 'Red', '#e5484d'], ['preset1', 'Orange', '#f2853c'], ['preset2', 'Brown', '#a8714a'],
+  ['preset3', 'Yellow', '#f5c84c'], ['preset4', 'Green', '#43b05c'], ['preset5', 'Teal', '#19a7a0'],
+  ['preset6', 'Olive', '#8f9a3c'], ['preset7', 'Blue', '#4f9de0'], ['preset8', 'Purple', '#7b5cd6'],
+  ['preset9', 'Cranberry', '#c2417f'], ['preset10', 'Steel', '#7d8ea3'], ['preset11', 'Dark steel', '#52606f'],
+  ['preset12', 'Grey', '#9aa1a9'], ['preset13', 'Dark grey', '#6b7178'], ['preset14', 'Black', '#3a3f45'],
+  ['preset15', 'Dark red', '#b4363c'], ['preset16', 'Dark orange', '#d4692a'], ['preset17', 'Dark brown', '#7a5235'],
+  ['preset18', 'Dark yellow', '#c9a22a'], ['preset19', 'Dark green', '#2f8a46'], ['preset20', 'Dark teal', '#137f7a'],
+  ['preset21', 'Dark olive', '#6b7430'], ['preset22', 'Dark blue', '#2f62b8'], ['preset23', 'Dark purple', '#5b3fa8'],
+  ['preset24', 'Dark cranberry', '#962f63']
+];
+const SHADE = Object.fromEntries(SHADES.map(s => [s[0], s[2]]));
+const NOCOL = '#8a99b0';
 
 /* ================= Helpers ================= */
 const $ = id => document.getElementById(id);
@@ -57,7 +64,7 @@ const isBand = e => e.e - e.s >= 6;
 const ordinal = n => n + (n % 10 === 1 && n !== 11 ? 'st' : n % 10 === 2 && n !== 12 ? 'nd' : n % 10 === 3 && n !== 13 ? 'rd' : 'th');
 const nthOf = d => NTH[Math.min(Math.floor((d.getDate() - 1) / 7), 4)];
 const catLabel = n => (CATDEF.find(c => c.name.toLowerCase() === n.toLowerCase())?.label) || n;
-const ourCat = n => CATDEF.some(c => c.name.toLowerCase() === n.toLowerCase());
+const inMaster = n => master.has(String(n).toLowerCase());
 const safeUrl = u => { try { const x = new URL(u); return /^(https?|mailto|tel):$/.test(x.protocol) ? x.href : ''; } catch (e) { return ''; } };
 const fixUrl = u => { u = u.trim(); if (!u) return ''; if (!/^[a-z]+:/i.test(u)) u = 'https://' + u; return safeUrl(u); };
 const mapsUrl = a => 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(a);
@@ -150,24 +157,40 @@ async function loadCategories() {
   try {
     const d = await graph('/me/outlook/masterCategories');
     master.clear();
-    for (const c of d.value || []) master.set(c.displayName.toLowerCase(), { name: c.displayName, color: c.color });
+    for (const c of d.value || []) master.set(c.displayName.toLowerCase(), { id: c.id, name: c.displayName, color: c.color });
     for (const c of CATDEF) if (!master.has(c.name.toLowerCase())) {
       const made = await graph('/me/outlook/masterCategories', { method: 'POST', body: { displayName: c.name, color: c.preset } });
-      master.set(made.displayName.toLowerCase(), { name: made.displayName, color: made.color });
+      master.set(made.displayName.toLowerCase(), { id: made.id, name: made.displayName, color: made.color });
+    }
+    // One-time update: earlier versions made Pastoral teal and Deliveries steel.
+    if (!local.get('cal-cat-v2', false)) {
+      for (const [n, from, to] of [['pastoral and groups', 'preset5', 'preset7'], ['deliveries', 'preset10', 'preset3']]) {
+        const m = master.get(n);
+        if (m && m.color === from && m.id) { await graph(`/me/outlook/masterCategories/${encodeURIComponent(m.id)}`, { method: 'PATCH', body: { color: to } }); m.color = to; }
+      }
+      local.set('cal-cat-v2', true);
     }
     local.set('cal-master', [...master.values()]);
   } catch (e) { if (!e.offline) toast('Couldn’t load your colour categories: ' + e.message); }
 }
+const shade = p => SHADE[p] || NOCOL;
 function colourOf(e) {
-  for (const n of e.cats || []) { const c = master.get(n.toLowerCase()); if (c && PRESET[c.color]) return PRESET[c.color]; }
+  for (const n of e.cats || []) { const c = master.get(n.toLowerCase()); if (c && SHADE[c.color]) return SHADE[c.color]; }
   return NOCOL;
 }
-function catChoices(sel) {
-  return CATDEF.map(c => {
-    const m = master.get(c.name.toLowerCase());
-    return { name: m ? m.name : c.name, label: catLabel(c.name), hex: PRESET[m ? m.color : c.preset] || NOCOL, on: sel.some(x => x.toLowerCase() === c.name.toLowerCase()) };
-  });
+// The categories to offer: yours first in a fixed order, then any others by name.
+// Outlook's spare starter categories ("Blue category" and so on) stay hidden unless an event uses one.
+function catList() {
+  const spare = /^(orange|yellow|green|blue|purple) category$/i;
+  const used = new Set();
+  for (const e of [...evMap.values(), ...search.list]) for (const c of e.cats || []) used.add(c.toLowerCase());
+  const order = n => { const i = CATDEF.findIndex(c => c.name.toLowerCase() === n.toLowerCase()); return i < 0 ? 99 : i; };
+  return [...master.values()]
+    .filter(c => !spare.test(c.name) || used.has(c.name.toLowerCase()))
+    .map(c => ({ id: c.id, name: c.name, label: catLabel(c.name), preset: c.color, hex: shade(c.color) }))
+    .sort((a, b) => order(a.name) - order(b.name) || a.label.localeCompare(b.label));
 }
+function catChoices(sel) { return catList().map(c => ({ ...c, on: sel.some(x => x.toLowerCase() === c.name.toLowerCase()) })); }
 
 /* ================= Notes: tidy Outlook's HTML and split out website and Teams details ================= */
 const KEEP = new Set(['P','BR','B','STRONG','I','EM','U','UL','OL','LI','H1','H2','H3','H4','A','BLOCKQUOTE','DIV']);
@@ -369,17 +392,17 @@ async function loadWeather() {
 function wxKind(c) { return c === 0 ? 'sun' : c <= 2 ? 'part' : c === 3 ? 'cloud' : c <= 48 ? 'fog' : c <= 57 ? 'drizzle' : c <= 67 ? 'rain' : c <= 77 ? 'snow' : c <= 82 ? 'rain' : c <= 86 ? 'snow' : 'storm'; }
 const WXNAME = { sun: 'Sunny', part: 'Sunny spells', cloud: 'Cloudy', fog: 'Foggy', drizzle: 'Drizzle', rain: 'Rain', snow: 'Snow', storm: 'Thunderstorms' };
 function wxIcon(k) {
-  const cloud = '<path d="M7 18h10a4 4 0 0 0 .6-7.95A5.5 5.5 0 0 0 7.1 9.6 4.2 4.2 0 0 0 7 18z" stroke="#dbe7f3"/>';
-  const sun = '<circle cx="12" cy="12" r="4" stroke="#ffd166"/><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6l1.4 1.4M17 17l1.4 1.4M5.6 18.4 7 17M17 7l1.4-1.4" stroke="#ffd166"/>';
+  const cloud = '<path d="M7 18h10a4 4 0 0 0 .6-7.95A5.5 5.5 0 0 0 7.1 9.6 4.2 4.2 0 0 0 7 18z" class="cl"/>';
+  const sun = '<circle cx="12" cy="12" r="4" class="su"/><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6l1.4 1.4M17 17l1.4 1.4M5.6 18.4 7 17M17 7l1.4-1.4" class="su"/>';
   const icons = {
     sun,
-    part: '<circle cx="9" cy="8" r="3" stroke="#ffd166"/><path d="M9 2.5v1.2M3.5 8h1.2M5 4l.9.9M13 4l-.9.9" stroke="#ffd166"/><path d="M9 19h8.5a3.5 3.5 0 0 0 .5-6.96A4.8 4.8 0 0 0 9.2 11 3.9 3.9 0 0 0 9 19z" stroke="#dbe7f3"/>',
+    part: '<circle cx="9" cy="8" r="3" class="su"/><path d="M9 2.5v1.2M3.5 8h1.2M5 4l.9.9M13 4l-.9.9" class="su"/><path d="M9 19h8.5a3.5 3.5 0 0 0 .5-6.96A4.8 4.8 0 0 0 9.2 11 3.9 3.9 0 0 0 9 19z" class="cl"/>',
     cloud,
-    fog: '<path d="M4 10h16M6 14h12M5 18h14" stroke="#dbe7f3"/>',
-    drizzle: '<path d="M7 14h10a3.5 3.5 0 0 0 .5-6.96A5 5 0 0 0 7.1 6.6 3.7 3.7 0 0 0 7 14z" stroke="#dbe7f3"/><path d="M9 17v1.5M13 17v1.5M11 20v1" stroke="#8fd3ff"/>',
-    rain: '<path d="M7 14h10a3.5 3.5 0 0 0 .5-6.96A5 5 0 0 0 7.1 6.6 3.7 3.7 0 0 0 7 14z" stroke="#dbe7f3"/><path d="M8.5 17l-1 3M12.5 17l-1 3M16.5 17l-1 3" stroke="#8fd3ff"/>',
-    snow: '<path d="M7 14h10a3.5 3.5 0 0 0 .5-6.96A5 5 0 0 0 7.1 6.6 3.7 3.7 0 0 0 7 14z" stroke="#dbe7f3"/><path d="M9 18h.01M12 20h.01M15 18h.01" stroke="#ffffff" stroke-width="3"/>',
-    storm: '<path d="M7 14h10a3.5 3.5 0 0 0 .5-6.96A5 5 0 0 0 7.1 6.6 3.7 3.7 0 0 0 7 14z" stroke="#dbe7f3"/><path d="M12.5 14.5 10 18.5h3l-2 3.5" stroke="#ffd166"/>'
+    fog: '<path d="M4 10h16M6 14h12M5 18h14" class="cl"/>',
+    drizzle: '<path d="M7 14h10a3.5 3.5 0 0 0 .5-6.96A5 5 0 0 0 7.1 6.6 3.7 3.7 0 0 0 7 14z" class="cl"/><path d="M9 17v1.5M13 17v1.5M11 20v1" class="ra"/>',
+    rain: '<path d="M7 14h10a3.5 3.5 0 0 0 .5-6.96A5 5 0 0 0 7.1 6.6 3.7 3.7 0 0 0 7 14z" class="cl"/><path d="M8.5 17l-1 3M12.5 17l-1 3M16.5 17l-1 3" class="ra"/>',
+    snow: '<path d="M7 14h10a3.5 3.5 0 0 0 .5-6.96A5 5 0 0 0 7.1 6.6 3.7 3.7 0 0 0 7 14z" class="cl"/><path d="M9 18h.01M12 20h.01M15 18h.01" class="sn" stroke-width="3"/>',
+    storm: '<path d="M7 14h10a3.5 3.5 0 0 0 .5-6.96A5 5 0 0 0 7.1 6.6 3.7 3.7 0 0 0 7 14z" class="cl"/><path d="M12.5 14.5 10 18.5h3l-2 3.5" class="su"/>'
   };
   return `<svg viewBox="0 0 24 24" aria-hidden="true">${icons[k] || cloud}</svg>`;
 }
@@ -501,6 +524,105 @@ function miniMonth(box, state, onPick) {
   return draw;
 }
 
+/* ================= Categories manager ================= */
+const CHEV = '<svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg>';
+function drawCatsMenu() {
+  $('dr-cats').innerHTML = catList().map(c => `<button class="catrow" data-catname="${esc(c.name)}"><i style="background:${c.hex}"></i><span>${esc(c.label)}</span>${CHEV}</button>`).join('');
+}
+let catEdit = null;
+function drawColGrid() {
+  $('c-cols').innerHTML = SHADES.map(([p, n, h]) => `<button type="button" class="sw" data-preset="${p}" aria-pressed="${p === catEdit.color}" aria-label="${n}" title="${n}" style="background:${h};color:${textOn(h)}">${TICK}</button>`).join('');
+  const s = SHADES.find(x => x[0] === catEdit.color); $('c-colname').textContent = s ? s[1] : '';
+}
+function openCat(name) {
+  closeDrawer(); saveNotesNow(); cur = null; editing = null;
+  const c = name ? catList().find(x => x.name === name) : null;
+  catEdit = { orig: c, color: c ? c.preset : 'preset7' };
+  show('s-cat');
+  $('c-h').textContent = c ? 'Edit category' : 'New category';
+  $('c-name').value = c ? c.label : '';
+  const fixed = c && c.name.toLowerCase() === 'red category';
+  $('c-name').readOnly = !!fixed;
+  $('c-hint').textContent = fixed ? 'Reminders is Outlook’s Red category, so its name stays the same.' : c ? 'Changes go straight to Outlook, so they show on your iPhone, Mac and in Outlook.' : 'Your new category is added to Outlook, so it shows everywhere.';
+  $('c-del').hidden = !c || fixed;
+  $('c-warn').hidden = true; $('c-save').disabled = false;
+  drawColGrid(); openSheet();
+  if (!c) $('c-name').focus();
+}
+const catKey = e => (e.type === 'occurrence' || e.type === 'exception') && e.seriesId ? e.seriesId : e.id;
+async function eventsUsing(name) {
+  await loadSearch();
+  const lc = name.toLowerCase(), seen = new Map();
+  for (const e of [...search.list, ...evMap.values()]) if ((e.cats || []).some(c => c.toLowerCase() === lc)) seen.set(catKey(e), e);
+  return [...seen.values()];
+}
+async function moveEvents(from, to) {
+  const list = await eventsUsing(from), lc = from.toLowerCase();
+  for (const e of list) {
+    const cats = [...(to ? [to] : []), ...e.cats.filter(c => c.toLowerCase() !== lc && (!to || c.toLowerCase() !== to.toLowerCase()))];
+    const series = catKey(e) !== e.id;
+    for (const x of [...evMap.values(), ...search.list]) if (catKey(x) === catKey(e)) x.cats = cats;
+    change({ op: 'patch', id: catKey(e), body: { categories: cats }, series });
+  }
+  return list.length;
+}
+async function saveCat() {
+  const w = $('c-warn'), fail = m => { w.textContent = m; w.hidden = false; };
+  if (!navigator.onLine) return fail('You need to be online to change categories.');
+  const o = catEdit.orig, name = $('c-name').value.trim();
+  if (!name) return fail('Please give the category a name.');
+  const clash = master.get(name.toLowerCase());
+  const renaming = o && !$('c-name').readOnly && name !== o.label;
+  if ((!o || renaming) && clash && (!o || clash.name !== o.name)) return fail('You already have a category with that name.');
+  $('c-save').disabled = true;
+  try {
+    if (!o) {
+      const made = await graph('/me/outlook/masterCategories', { method: 'POST', body: { displayName: name, color: catEdit.color } });
+      master.set(made.displayName.toLowerCase(), { id: made.id, name: made.displayName, color: made.color });
+      toast(`Added “${name}”.`);
+    } else if (renaming) {
+      const ok = await ask(`Rename to “${name}”?`, 'Outlook can’t rename a category, so the app will make a new one and move your events across from the past year and the year ahead.', [{ key: 'y', label: 'Rename', cls: 'main' }, { key: '', label: 'Cancel' }]);
+      if (!ok) { $('c-save').disabled = false; return; }
+      const made = await graph('/me/outlook/masterCategories', { method: 'POST', body: { displayName: name, color: catEdit.color } });
+      master.set(made.displayName.toLowerCase(), { id: made.id, name: made.displayName, color: made.color });
+      const n = await moveEvents(o.name, made.displayName);
+      await graph(`/me/outlook/masterCategories/${encodeURIComponent(o.id)}`, { method: 'DELETE' });
+      master.delete(o.name.toLowerCase());
+      toast(`Renamed. ${n === 1 ? '1 event' : n + ' events'} moved across.`);
+    } else if (catEdit.color !== o.preset) {
+      await graph(`/me/outlook/masterCategories/${encodeURIComponent(o.id)}`, { method: 'PATCH', body: { color: catEdit.color } });
+      master.get(o.name.toLowerCase()).color = catEdit.color;
+      toast('Colour changed everywhere.');
+    }
+    local.set('cal-master', [...master.values()]);
+    closeSheet(); render(); saveCache();
+  } catch (err) { $('c-save').disabled = false; fail(err.offline ? 'You need to be online to change categories.' : 'Outlook didn’t accept that: ' + err.message); }
+}
+async function deleteCat() {
+  const o = catEdit.orig; if (!o) return;
+  if (!navigator.onLine) { $('c-warn').textContent = 'You need to be online to delete a category.'; $('c-warn').hidden = false; return; }
+  $('c-warn').textContent = 'Checking which events use it…'; $('c-warn').hidden = false;
+  const list = await eventsUsing(o.name); $('c-warn').hidden = true;
+  const n = list.length, others = catList().filter(c => c.name !== o.name);
+  let key = await ask(`Delete “${o.label}”?`, n ? `${n === 1 ? '1 event uses' : n + ' events use'} it in the past year and the year ahead. They’ll keep all their details but lose this colour unless you move them first.` : 'No events in the past year or the year ahead use it.',
+    n ? [{ key: 'move', label: 'Move them to another category', cls: 'main' }, { key: 'del', label: 'Delete and leave them without a colour', cls: 'bad' }, { key: '', label: 'Cancel' }]
+      : [{ key: 'del', label: 'Delete', cls: 'bad' }, { key: '', label: 'Cancel', cls: 'main' }]);
+  if (!key) return;
+  let target = '';
+  if (key === 'move') {
+    target = await ask('Move them to…', `Choose the category for the events that use “${o.label}”.`, [...others.map(c => ({ key: c.name, label: c.label })), { key: '', label: 'Cancel' }]);
+    if (!target) return;
+  }
+  try {
+    if (key === 'move') await moveEvents(o.name, target);
+    else for (const x of [...evMap.values(), ...search.list]) x.cats = (x.cats || []).filter(c => c.toLowerCase() !== o.name.toLowerCase());
+    await graph(`/me/outlook/masterCategories/${encodeURIComponent(o.id)}`, { method: 'DELETE' });
+    master.delete(o.name.toLowerCase()); local.set('cal-master', [...master.values()]);
+    closeSheet(); render(); saveCache();
+    toast(key === 'move' ? `Deleted. ${n === 1 ? '1 event' : n + ' events'} moved to ${catLabel(target)}.` : `Deleted “${o.label}”.`);
+  } catch (err) { toast('Outlook didn’t accept that: ' + err.message); }
+}
+
 /* ================= Menu ================= */
 let drState = { m: today0(), sel: null }, drDraw = null;
 function drawDrawer() {
@@ -508,7 +630,7 @@ function drawDrawer() {
   $('dr-date').textContent = longDate(t);
   $('dr-wx').innerHTML = w ? `${wxIcon(wxKind(w.c))}<span>${WXNAME[wxKind(w.c)]} in Burnham, ${w.hi}° high, ${w.lo}° low</span>` : '';
   for (const b of document.querySelectorAll('.dr-views button')) b.setAttribute('aria-pressed', b.dataset.view === view);
-  syncUI();
+  drawCatsMenu(); syncUI();
 }
 function openDrawer() {
   drawDrawer(); drState = { m: new Date(anchor.getFullYear(), anchor.getMonth(), 1), sel: anchor };
@@ -577,13 +699,13 @@ function makeEditor(box, onChange) {
 }
 
 /* ================= Event sheet ================= */
-function show(part) { for (const p of ['s-view','s-form','s-search']) $(p).hidden = p !== part; }
+function show(part) { for (const p of ['s-view','s-form','s-search','s-cat']) $(p).hidden = p !== part; }
 function openSheet() { const was = $('sheet').hidden; $('sheet').hidden = false; if (was) document.querySelector('.panel').scrollTop = 0; }
 function closeSheet() { saveNotesNow(); $('sheet').hidden = true; cur = null; editing = null; }
 const TICK = '<svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
 function catName(sel) { const c = catChoices(sel).find(x => x.on); return c ? c.label : 'No colour'; }
 function catOpts(e) {
-  const none = !e.cats.some(ourCat);
+  const none = !e.cats.some(inMaster);
   return catChoices(e.cats).map(c => `<button type="button" class="sw" data-cat="${esc(c.name)}" aria-pressed="${c.on}" aria-label="${esc(c.label)}" title="${esc(c.label)}" style="background:${c.hex};color:${textOn(c.hex)}">${TICK}</button>`).join('')
     + `<button type="button" class="sw none" data-cat="" aria-pressed="${none}" aria-label="No colour" title="No colour">${TICK}</button><p class="swname">${esc(catName(e.cats))}</p>`;
 }
@@ -640,7 +762,7 @@ function openEvent(id) {
   openSheet();
 }
 function setCategory(e, name) {
-  const cats = name ? [name, ...e.cats.filter(c => !ourCat(c))] : e.cats.filter(c => !ourCat(c));
+  const cats = name ? [name, ...e.cats.filter(c => !inMaster(c))] : e.cats.filter(c => !inMaster(c));
   e.cats = cats; $('s-cats').innerHTML = catOpts(e); $('s-col').style.background = colourOf(e); render();
   change({ op: 'patch', id: e.id, body: { categories: cats } });
 }
@@ -838,7 +960,7 @@ function updPreview() {
   $('f-times').hidden = ad;
 }
 function formCats(sel) {
-  const none = !sel.some(ourCat);
+  const none = !sel.some(inMaster);
   return catChoices(sel).map(c => `<label class="sw" title="${esc(c.label)}" style="background:${c.hex};color:${textOn(c.hex)}"><input type="radio" name="f-cat" value="${esc(c.name)}" aria-label="${esc(c.label)}"${c.on ? ' checked' : ''}>${TICK}</label>`).join('')
     + `<label class="sw none" title="No colour"><input type="radio" name="f-cat" value="" aria-label="No colour"${none ? ' checked' : ''}>${TICK}</label><p class="swname" id="f-catname">${esc(catName(sel))}</p>`;
 }
@@ -896,7 +1018,7 @@ function submitForm(ev) {
   try { recurrence = $('f-repbox').hidden ? undefined : buildRecurrence(pick); } catch (err) { return fail(err.message); }
   const chosen = (document.querySelector('input[name="f-cat"]:checked') || {}).value || '';
   const old = editing ? editing.ev : null;
-  const keep = old ? old.cats.filter(c => !ourCat(c)) : [];
+  const keep = old ? old.cats.filter(c => !inMaster(c)) : [];
   const date = ymd(pick), notes = formEditor.get();
   const body = {
     subject: ad ? base : withTime(base, s),
@@ -1014,6 +1136,12 @@ function wire() {
   $('drawer').addEventListener('click', ev => { if (ev.target === $('drawer')) closeDrawer(); });
   for (const b of document.querySelectorAll('.dr-views button')) b.addEventListener('click', () => setView(b.dataset.view));
   $('dr-search').addEventListener('click', openSearch);
+  $('cat-add').addEventListener('click', () => openCat(null));
+  $('dr-cats').addEventListener('click', ev => { const b = ev.target.closest('[data-catname]'); if (b) openCat(b.dataset.catname); });
+  $('c-cols').addEventListener('click', ev => { const b = ev.target.closest('[data-preset]'); if (!b) return; catEdit.color = b.dataset.preset; drawColGrid(); });
+  $('c-save').addEventListener('click', saveCat);
+  $('c-del').addEventListener('click', deleteCat);
+  $('c-cancel').addEventListener('click', closeSheet);
   $('prev').addEventListener('click', () => shift(-1));
   $('next').addEventListener('click', () => shift(1));
   $('today').addEventListener('click', goToday);
@@ -1147,7 +1275,7 @@ function wire() {
 
 /* ================= Start ================= */
 async function start() {
-  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+  try { if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {}); } catch (e) {}
   try { await initAuth(); }
   catch (e) { $('signin').hidden = false; $('login-err').textContent = 'Sign-in problem: ' + (e.message || e); $('login-err').hidden = false; return; }
   if (!account) {

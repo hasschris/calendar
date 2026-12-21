@@ -1,10 +1,10 @@
 <!DOCTYPE html>
-<html lang="en-GB">
+<html lang="en-GB" data-skin="cloud">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Calendar</title>
-<meta name="theme-color" content="#0a2540">
+<meta name="theme-color" content="#ffffff">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Calendar">
@@ -69,6 +69,10 @@
       <p>Go to a date</p>
       <div class="mini dark" id="dr-mini"></div>
     </div>
+    <div class="dr-cats">
+      <div class="dr-cats-head"><p>Categories</p><button id="cat-add">Add category</button></div>
+      <div id="dr-cats"></div>
+    </div>
     <div class="dr-sync">
       <p id="sync-text"></p>
       <button id="refresh">Refresh now</button>
@@ -117,6 +121,21 @@
       <p class="hint" id="q-count" role="status"></p>
       <div id="q-res"></div>
       <div class="acts"><button class="primary" type="button" id="q-close">Close</button></div>
+    </div>
+
+    <div id="s-cat" hidden>
+      <h2 id="c-h">Edit category</h2>
+      <label class="fld"><span>Name</span><input id="c-name" type="text" autocomplete="off"></label>
+      <p class="hint" id="c-hint"></p>
+      <p class="lab">Colour</p>
+      <div class="opts" id="c-cols"></div>
+      <p class="swname" id="c-colname"></p>
+      <p class="warn" id="c-warn" hidden></p>
+      <div class="acts">
+        <button class="danger" type="button" id="c-del">Delete</button>
+        <button class="ghost" type="button" id="c-cancel">Cancel</button>
+        <button class="primary" type="button" id="c-save">Save</button>
+      </div>
     </div>
 
     <form id="s-form" hidden novalidate>
