@@ -87,8 +87,8 @@ header{position:sticky;top:0;z-index:5;background:var(--bg);padding:max(10px,env
 .li small{display:block;font-size:13px}
 .li strong{font-weight:600;overflow-wrap:anywhere}
 .empty{color:var(--soft);margin:4px 0}
-#month{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));padding:0 max(6px,env(safe-area-inset-right,0px)) 40px max(6px,env(safe-area-inset-left,0px))}
-.mc{position:relative;min-height:92px;padding:5px 2px 4px;border:0;border-top:1px solid var(--line);background:none;text-align:left;display:flex;flex-direction:column;gap:2px;overflow:hidden}
+#month{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));grid-auto-rows:minmax(92px,1fr);min-height:calc(100vh - var(--hh,180px));min-height:calc(100dvh - var(--hh,180px));padding:0 max(6px,env(safe-area-inset-right,0px)) max(10px,env(safe-area-inset-bottom,0px)) max(6px,env(safe-area-inset-left,0px))}
+.mc{position:relative;min-height:0;padding:5px 2px 4px;border:0;border-top:1px solid var(--line);background:none;text-align:left;display:flex;flex-direction:column;gap:2px;overflow:hidden}
 .mc b{font-size:15px;font-weight:600;line-height:1;width:28px;height:28px;display:grid;place-items:center;border-radius:8px;margin-bottom:2px}
 .mc .wx{position:absolute;top:6px;right:2px}
 .mc .wx span{display:none}

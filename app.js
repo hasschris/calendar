@@ -460,11 +460,17 @@ function drawMonth() {
   const first = new Date(anchor.getFullYear(), anchor.getMonth(), 1), gs = weekStart(first);
   const dim = new Date(first.getFullYear(), first.getMonth() + 1, 0).getDate();
   const cells = Math.ceil(((first.getDay() + 6) % 7 + dim) / 7) * 7, td = ymd(today0());
+  // Fill the screen: the header's height sets how tall each week row can be, and taller boxes show more events.
+  const hh = document.querySelector('header').getBoundingClientRect().height;
+  document.documentElement.style.setProperty('--hh', hh + 'px');
+  const cellH = Math.max(92, (innerHeight - hh - 12) / (cells / 7));
+  const fit = Math.max(2, Math.floor((cellH - 40) / 17));
   let h = '';
   for (let i = 0; i < cells; i++) {
     const d = addD(gs, i), ds = ymd(d), day = onDate(ds), inM = d.getMonth() === first.getMonth();
-    const bars = day.slice(0, 3).map(e => { const c = colourOf(e); return `<span class="mb" style="background:${c};color:${textOn(c)}">${esc(shown(e))}</span>`; }).join('');
-    const more = day.length > 3 ? `<span class="more">${day.length - 3} more</span>` : '';
+    const show = day.length > fit ? fit - 1 : day.length;
+    const bars = day.slice(0, show).map(e => { const c = colourOf(e); return `<span class="mb" style="background:${c};color:${textOn(c)}">${esc(shown(e))}</span>`; }).join('');
+    const more = day.length > show ? `<span class="more">${day.length - show} more</span>` : '';
     h += `<button class="mc${inM ? '' : ' out'}${ds === td ? ' today' : ''}" data-day="${ds}" aria-label="${longDate(d)}"><b>${d.getDate()}</b>${wxSmall(ds)}${bars}${more}</button>`;
   }
   $('month').innerHTML = h;
@@ -1266,6 +1272,7 @@ function wire() {
   $('s-form').addEventListener('submit', submitForm);
 
   // Keeping in step with Outlook
+  let rsz = 0; addEventListener('resize', () => { clearTimeout(rsz); rsz = setTimeout(() => { if (view === 'month') drawMonth(); }, 150); });
   addEventListener('online', () => { syncUI(); flush(); ensure(true); toast('Back online. Syncing with Outlook.'); });
   addEventListener('offline', () => { syncUI(); toast('You’re offline. Changes will sync when you’re back online.'); });
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { flush(); ensure(true); loadWeather(); } });
