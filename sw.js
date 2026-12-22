@@ -1,6 +1,6 @@
 // Keeps the app's own files available offline. Always tries the network first,
 // so updates arrive straight away. Calendar data is never stored here.
-const CACHE = 'calendar-v1';
+const CACHE = 'calendar-v2';
 self.addEventListener('install', e => self.skipWaiting());
 self.addEventListener('activate', e => e.waitUntil(clients.claim()));
 self.addEventListener('fetch', e => {

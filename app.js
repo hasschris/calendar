@@ -1390,6 +1390,7 @@ async function start() {
   }
   $('app').hidden = false;
   $('who').textContent = 'Signed in as ' + (account.username || account.name || '');
+  $('ver').textContent = 'App version: 22 December (colour rules)';
   loadCache(); wire(); render(); syncUI();
   loadWeather();
   await loadCategories(); await loadRules(); render();
