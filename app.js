@@ -346,7 +346,7 @@ async function flush() {
       if (o.op === 'create') {
         const g = await graph('/me/events', { method: 'POST', body: o.body });
         evMap.delete(o.tmp);
-        const e = norm(g); evMap.set(e.id, e);
+        const e = norm(g); evMap.set(e.id, e); madeIds.set(o.tmp, e.id);
         for (const x of queue) if (x.id === o.tmp) x.id = e.id;
         if (cur && cur.id === o.tmp) cur = e;
         if (o.body.recurrence) refetch = true;
@@ -1063,19 +1063,19 @@ function formCats(sel) {
   return catChoices(sel).map(c => `<label class="sw" title="${esc(c.label)}" style="background:${c.hex};color:${textOn(c.hex)}"><input type="radio" name="f-cat" value="${esc(c.name)}" aria-label="${esc(c.label)}"${c.on ? ' checked' : ''}>${TICK}</label>`).join('')
     + `<label class="sw none" title="No colour"><input type="radio" name="f-cat" value="" aria-label="No colour"${none ? ' checked' : ''}>${TICK}</label><p class="swname" id="f-catname">${esc(catName(sel))}</p>`;
 }
-function openForm(e, date, hour, series) {
+function openForm(e, date, hour, series, dup) {
   saveNotesNow();
-  editing = e ? { ev: e, series: !!series } : null;
+  editing = e && !dup ? { ev: e, series: !!series } : null;
   show('s-form');
   $('f-warn').hidden = true;
-  $('f-h').textContent = series ? 'Edit the whole series' : e ? 'Edit event' : 'New event';
-  $('f-save').textContent = e ? 'Save changes' : 'Add event'; $('f-save').disabled = false;
+  $('f-h').textContent = dup ? 'Duplicate event' : series ? 'Edit the whole series' : e ? 'Edit event' : 'New event';
+  $('f-save').textContent = dup ? 'Add copy' : e ? 'Save changes' : 'Add event'; $('f-save').disabled = false;
   $('f-title').value = e ? clean(e.subject).replace(PRE, '') : '';
   $('f-loc').value = e ? e.loc : ''; $('f-sugg').hidden = true;
   $('f-web').value = e ? e.web : '';
   $('f-allday').checked = e ? e.allDay : false;
-  $('f-teams').checked = e ? e.online : false;
-  $('f-teamsbox').hidden = !!(e && e.online);
+  $('f-teams').checked = e && !dup ? e.online : false;
+  $('f-teamsbox').hidden = !!(e && !dup && e.online);
   const st = e ? (e.allDay ? 9 : e.s) : Math.min(Math.max(hour ?? 9, 0), 23);
   $('f-start').value = fmt(st);
   $('f-end').value = fmt(e && !e.allDay ? Math.min(e.e, 23 + 55 / 60) : Math.min(st + 1, 23 + 55 / 60));
@@ -1083,16 +1083,17 @@ function openForm(e, date, hour, series) {
   const d = e ? fromYmd(e.date) : date;
   formState = { m: new Date(d.getFullYear(), d.getMonth(), 1), sel: d };
   formMini = miniMonth($('f-mini'), formState, x => setPick(x, false));
-  $('f-repbox').hidden = !!(e && !series && e.type !== 'singleInstance');
+  $('f-repbox').hidden = !!(e && !dup && !series && e.type !== 'singleInstance');
   loadRecurrence(series ? e.recurrence : null, d);
   setPick(d, false);
   $('f-cats').innerHTML = formCats(e ? e.cats : [CATDEF[0].name]);
   formEditor.set(e ? e.notes : '');
   const notes = [];
-  if (e && !series && e.type !== 'singleInstance') notes.push('Changes apply to this date only.');
+  if (dup) notes.push(e.online ? 'This is a copy. Pick the new date, then tap Add copy. Turn on Teams if the copy needs its own meeting link.' : 'This is a copy. Pick the new date, then tap Add copy.');
+  else if (e && !series && e.type !== 'singleInstance') notes.push('Changes apply to this date only.');
   if (series) notes.push('Changes apply to every event in the series.');
-  if (e && e.attendees && e.isOrganizer) notes.push('Saving will send an update to everyone invited.');
-  if (e && !e.isOrganizer) notes.push('This is someone else’s invitation, so Outlook may not let you change everything.');
+  if (e && !dup && e.attendees && e.isOrganizer) notes.push('Saving will send an update to everyone invited.');
+  if (e && !dup && !e.isOrganizer) notes.push('This is someone else’s invitation, so Outlook may not let you change everything.');
   $('f-note').textContent = notes.join(' '); $('f-note').hidden = !notes.length;
   updPreview(); openSheet();
   if (!e) $('f-title').focus();
@@ -1145,6 +1146,10 @@ function submitForm(ev) {
   notesDirty = false; closeSheet(); anchor = fromYmd(date); render(); saveCache(); search.at = 0;
   toast(!navigator.onLine ? 'Saved on this device. It will go to Outlook when you’re back online.' : old ? 'Saved to Outlook.' : 'Added to Outlook.');
 }
+function duplicateFlow(e) {
+  // Uses this date's details, never the series' Teams link or repeat pattern.
+  openForm(e, null, null, false, true);
+}
 
 /* ================= Search ================= */
 async function loadSearch() {
@@ -1173,18 +1178,26 @@ function runSearch() {
 
 /* ================= Drag to move or resize ================= */
 let drag = null, suppressClick = 0;
+const madeIds = new Map(); // new event's temporary id -> its Outlook id
 function dragStart(el, x, y, resize) {
   const e = evMap.get(el.dataset.id); if (!e || e.allDay) return null;
   const col = el.closest('.col'), r = col.getBoundingClientRect();
   return { e, el, col, resize, x0: x, y0: y, grab: (y - r.top) / H - e.s, s: e.s, e2: e.e, date: col.dataset.date, active: false };
 }
-function dragActivate() {
-  drag.active = true; drag.el.classList.add('drag');
+function dragActivate(copy) {
+  drag.active = true;
+  if (copy && !drag.resize) {
+    // Option-drag on the Mac: leave the event where it is and drag a copy.
+    drag.copy = true;
+    const c = drag.el.cloneNode(true); c.removeAttribute('data-id'); c.classList.add('copying');
+    drag.col.appendChild(c); drag.el = c;
+  }
+  drag.el.classList.add('drag');
   const t = document.createElement('span'); t.className = 'dragtime'; drag.el.appendChild(t); drag.tip = t;
   if (navigator.vibrate) navigator.vibrate(10);
   dragUpdateTip();
 }
-function dragUpdateTip() { drag.tip.textContent = `${t12(drag.s)} to ${t12(drag.e2)}`; }
+function dragUpdateTip() { drag.tip.textContent = `${drag.copy ? 'Copy: ' : ''}${t12(drag.s)} to ${t12(drag.e2)}`; }
 function dragMove(x, y) {
   if (!drag.active) return;
   const snap = v => Math.round(v * 4) / 4;
@@ -1209,6 +1222,7 @@ async function dragEnd() {
   if (!d || !d.active) return;
   suppressClick = Date.now();
   const e = d.e;
+  if (d.copy) return dropCopy(d);
   if (d.date === e.date && d.s === e.s && d.e2 === e.e) { render(); return; }
   if (e.attendees && e.isOrganizer) {
     const ok = await ask('Move this meeting?', 'Everyone invited will be sent the new time.', [{ key: 'y', label: 'Move it', cls: 'main' }, { key: '', label: 'Cancel' }]);
@@ -1226,6 +1240,33 @@ async function dragEnd() {
     action: 'Undo', fn: () => {
       const b = { start: { dateTime: `${before.date}T${fmt(before.s)}:00`, timeZone: TZ }, end: { dateTime: `${before.date}T${fmt(Math.min(before.e, 23 + 59 / 60))}:00`, timeZone: TZ }, subject: before.subject };
       applyBody(e, b); e.e = before.e; render(); saveCache(); change({ op: 'patch', id: e.id, body: b });
+    }
+  });
+}
+
+function dropCopy(d) {
+  const e = d.e, date = d.date, end = Math.min(d.e2, 23 + 59 / 60);
+  const base = clean(e.subject).replace(PRE, '').trim();
+  const body = {
+    subject: PRE.test(clean(e.subject)) ? withTime(base, d.s) : clean(e.subject),
+    isAllDay: false,
+    start: { dateTime: `${date}T${fmt(d.s)}:00`, timeZone: TZ },
+    end: { dateTime: `${date}T${fmt(end)}:00`, timeZone: TZ },
+    categories: [...(e.cats || [])],
+    location: { displayName: e.loc || '' },
+    body: { contentType: 'html', content: joinBody(e.web, e.notes, '') }
+  };
+  const tmp = 'tmp-' + Date.now();
+  const made = applyBody({ id: tmp, subject: '', date, endDate: date, s: 0, e: 1, allDay: false, cats: [], loc: '', web: '', notes: '', teamsHtml: '', online: false, join: '', type: 'singleInstance', seriesId: '', isOrganizer: true, attendees: 0, link: '' }, body);
+  made.e = d.e2;
+  evMap.set(tmp, made); render(); saveCache(); search.at = 0;
+  change({ op: 'create', tmp, body });
+  const dd = fromYmd(date);
+  toast(`Copied to ${WDN[dd.getDay()].slice(0,3)} ${dd.getDate()} ${MON[dd.getMonth()].slice(0,3)}, ${t12(d.s)} to ${t12(d.e2)}.`, {
+    action: 'Undo', fn: () => {
+      const id = madeIds.get(tmp) || tmp;
+      evMap.delete(id); evMap.delete(tmp); render(); saveCache();
+      change({ op: 'del', id });
     }
   });
 }
@@ -1301,7 +1342,7 @@ function wire() {
   });
   addEventListener('mousemove', ev => {
     if (!drag) return;
-    if (!drag.active && Math.hypot(ev.clientX - drag.x0, ev.clientY - drag.y0) > 4) dragActivate();
+    if (!drag.active && Math.hypot(ev.clientX - drag.x0, ev.clientY - drag.y0) > 4) dragActivate(ev.altKey);
     if (drag.active) { ev.preventDefault(); dragMove(ev.clientX, ev.clientY); }
   });
   addEventListener('mouseup', () => { if (drag) { if (drag.active) dragEnd(); else drag = null; } });
@@ -1330,6 +1371,7 @@ function wire() {
   $('s-cats').addEventListener('click', ev => { const b = ev.target.closest('.sw'); if (b && cur) setCategory(cur, b.dataset.cat); });
   $('s-del').addEventListener('click', () => cur && deleteFlow(cur));
   $('s-edit').addEventListener('click', () => cur && editFlow(cur));
+  $('s-dup').addEventListener('click', () => cur && duplicateFlow(cur));
   $('s-done').addEventListener('click', closeSheet);
   $('s-share').addEventListener('click', shareInvite);
   $('s-copy').addEventListener('click', async () => { try { await navigator.clipboard.writeText(cur.join); toast('Teams link copied.'); } catch (e) { toast('Couldn’t copy the link.'); } });
@@ -1390,7 +1432,7 @@ async function start() {
   }
   $('app').hidden = false;
   $('who').textContent = 'Signed in as ' + (account.username || account.name || '');
-  $('ver').textContent = 'App version: 22 December (colour rules)';
+  $('ver').textContent = 'App version: 22 December (duplicate events)';
   loadCache(); wire(); render(); syncUI();
   loadWeather();
   await loadCategories(); await loadRules(); render();
