@@ -253,3 +253,21 @@ svg .cl{stroke:var(--cloud)}svg .su{stroke:var(--sun)}svg .ra{stroke:var(--rain)
 .dr-link{margin-top:8px;min-height:44px;padding:0 4px;border:0;background:none;color:var(--acc);font-weight:600;text-align:left}
 .ver{margin:0;font-size:13px;color:var(--muted)}
 .ev.copying{outline:2px dashed var(--acc);outline-offset:-2px}
+.mini-grid button.rng{background:var(--tint);box-shadow:inset 0 0 0 1px rgba(47,111,237,.25)}
+/* bank holidays and church days */
+.sp{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;max-width:100%;margin-top:2px;font-style:normal;font-size:10px;line-height:1.15;font-weight:700;text-align:center;-webkit-hyphens:auto;hyphens:auto;overflow-wrap:break-word}
+.sp.ch{color:#6a4cc9}
+.sp.bh{color:#2f8a46}
+.sp.hv{color:var(--soft);font-weight:500;font-style:italic}
+.days button.bh{background:rgba(67,176,92,.09)}
+.col.bh{background-color:rgba(67,176,92,.06)}
+.mc.bh{background:rgba(67,176,92,.07)}
+.mc .sp{-webkit-line-clamp:2;text-align:left;margin:0 0 1px 3px;font-size:9.5px;line-height:1.1}
+.day h2 .sp{display:inline-block;margin-left:10px;font-size:13px;vertical-align:middle;text-align:left}
+.dayhead .spline{font-weight:700;font-size:15px;color:#2f8a46}
+.dayhead .spline.ch{color:#6a4cc9}
+.dayhead .spline.hv{color:var(--soft);font-weight:500;font-style:italic}
+.dr-sp{display:block;font-size:14px;font-weight:700;margin-top:2px;color:#2f8a46}
+.dr-sp.ch{color:#6a4cc9}
+.dr-sp.hv{color:var(--soft);font-weight:500;font-style:italic}
+.dr-switch{margin:8px 0 4px;font-size:15px}

@@ -15,7 +15,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@300;400;600;700&family=Barlow+Semi+Condensed:wght@500;600&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="styles.css?v=20261222c">
+<link rel="stylesheet" href="styles.css?v=20261222e">
 </head>
 <body>
 
@@ -74,6 +74,7 @@
       <div id="dr-cats"></div>
       <button class="dr-link" id="cat-sweep">Colour events using my rules</button>
     </div>
+    <label class="switch dr-switch"><input type="checkbox" id="sp-on" checked><span></span>Show bank holidays and church days</label>
     <div class="dr-sync">
       <p id="sync-text"></p>
       <button id="refresh">Refresh now</button>
@@ -155,6 +156,11 @@
       </div>
 
       <label class="switch"><input type="checkbox" id="f-allday"><span></span>All day</label>
+      <div id="f-lastbox" hidden>
+        <label class="fld"><span>Last day</span><input id="f-last" type="text" autocomplete="off" enterkeyhint="done" placeholder="Same day, or type or pick the last day"></label>
+        <p class="hint" id="f-lasthint" role="status"></p>
+        <div class="mini" id="f-lastmini"></div>
+      </div>
       <div class="two" id="f-times">
         <label class="fld"><span>Starts</span><input id="f-start" type="time" step="300"></label>
         <label class="fld"><span>Ends</span><input id="f-end" type="time" step="300"></label>
@@ -210,6 +216,6 @@
 <div class="toast" id="toast" role="status" hidden><span id="toast-t"></span><button id="toast-b" hidden></button></div>
 
 <script src="msal-browser.min.js"></script>
-<script src="app.js?v=20261222c"></script>
+<script src="app.js?v=20261222e"></script>
 </body>
 </html>

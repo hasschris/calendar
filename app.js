@@ -409,6 +409,66 @@ function wxIcon(k) {
 }
 function wxSmall(ds) { const w = weather.days[ds]; return w ? `<span class="wx" title="${WXNAME[wxKind(w.c)]}">${wxIcon(wxKind(w.c))}<span>${w.hi}°</span></span>` : ''; }
 
+/* ================= Bank holidays and church days =================
+   Bank holidays come from the government's England and Wales list (kept on this device for offline use).
+   Church days are worked out from the date of Easter, so they never need updating. */
+let specialOn = local.get('cal-special', true);
+let bankHols = local.get('cal-bh', { at: 0, days: {} });
+async function loadBankHols() {
+  if (Date.now() - bankHols.at < 7 * 864e5 && Object.keys(bankHols.days).length) return;
+  try {
+    const res = await fetch('https://www.gov.uk/bank-holidays.json'); if (!res.ok) return;
+    const d = await res.json(), days = {};
+    for (const x of d['england-and-wales'].events) days[x.date] = x.title.replace(/'/g, '’');
+    bankHols = { at: Date.now(), days }; local.set('cal-bh', bankHols); render();
+  } catch (e) {}
+}
+function easter(y) {
+  const a = y % 19, b = Math.floor(y / 100), c = y % 100, d = Math.floor(b / 4), e = b % 4, f = Math.floor((b + 8) / 25), g = Math.floor((b - f + 1) / 3);
+  const h = (19 * a + b - d - g + 15) % 30, i = Math.floor(c / 4), k = c % 4, l = (32 + 2 * e + 2 * i - h - k) % 7, m = Math.floor((a + 11 * h + 22 * l) / 451);
+  const mo = Math.floor((h + l - 7 * m + 114) / 31), dy = ((h + l - 7 * m + 114) % 31) + 1;
+  return new Date(y, mo - 1, dy);
+}
+const churchCache = {};
+function churchDays(y) {
+  if (churchCache[y]) return churchCache[y];
+  const e = easter(y), m = {}, put = (d, n) => { m[ymd(d)] = n; };
+  put(addD(e, -46), 'Ash Wednesday'); put(addD(e, -21), 'Mothering Sunday'); put(addD(e, -7), 'Palm Sunday');
+  put(addD(e, -3), 'Maundy Thursday'); put(addD(e, -2), 'Good Friday'); put(e, 'Easter Day'); put(addD(e, 49), 'Pentecost');
+  const xmas = new Date(y, 11, 25), n8 = new Date(y, 10, 8);
+  put(addD(xmas, -(xmas.getDay() || 7) - 21), 'Advent Sunday');
+  put(addD(n8, (7 - n8.getDay()) % 7), 'Remembrance Sunday');
+  put(new Date(y, 11, 24), 'Christmas Eve'); put(xmas, 'Christmas Day');
+  return churchCache[y] = m;
+}
+// Harvest: 26 September in 2027, then the first Sunday in October. Only a suggestion until a Harvest event is booked.
+function harvestDate(y) {
+  if (y < 2027) return null;
+  if (y === 2027) return new Date(2027, 8, 26);
+  const o = new Date(y, 9, 1); return addD(o, (7 - o.getDay()) % 7);
+}
+const harvestSeen = {};
+function harvestBooked(y) {
+  const re = /harvest/i, a = `${y}-09-01`, b = `${y}-11-01`;
+  if ([...evMap.values(), ...search.list].some(e => re.test(e.subject || '') && e.date >= a && e.date < b)) return true;
+  if (harvestSeen[y] === undefined && navigator.onLine) {
+    harvestSeen[y] = 'checking';
+    fetchRange(a, b).then(l => { harvestSeen[y] = l.some(e => re.test(e.subject || '')); if (harvestSeen[y]) render(); }).catch(() => { harvestSeen[y] = 'unknown'; setTimeout(() => { delete harvestSeen[y]; }, 60000); });
+  }
+  return harvestSeen[y] === true;
+}
+const SHORT = { 'Advent Sunday': 'Advent', 'Christmas Eve': 'Christmas Eve', 'Christmas Day': 'Christmas', 'Ash Wednesday': 'Ash Wed', 'Mothering Sunday': 'Mothering Sun', 'Palm Sunday': 'Palm Sun', 'Maundy Thursday': 'Maundy Thu', 'Good Friday': 'Good Fri', 'Easter Day': 'Easter', 'Pentecost': 'Pentecost', 'Remembrance Sunday': 'Remembrance', 'Harvest (suggested)': 'Harvest?' };
+function special(ds) {
+  if (!specialOn) return null;
+  const y = +ds.slice(0, 4), ch = churchDays(y)[ds] || '', bh = bankHols.days[ds] || '', hd = harvestDate(y);
+  const hv = !ch && !!hd && ymd(hd) === ds && !harvestBooked(y);
+  if (!ch && !bh && !hv) return null;
+  const name = ch || (hv ? 'Harvest (suggested)' : bh);
+  return { name, short: SHORT[name] || 'Bank hol', bh: !!bh, bhName: bh, cls: ch ? 'ch' : hv ? 'hv' : 'bh',
+    title: hv ? 'Suggested date for Harvest. Add your Harvest event when the date is agreed.' : bh && ch && bh !== ch ? `${ch}, ${bh}` : bh ? `${name}, bank holiday` : name };
+}
+const spTag = (sp, full) => sp ? `<em class="sp ${sp.cls}" title="${esc(sp.title)}">${esc(full ? sp.name : sp.short)}</em>` : '';
+
 /* ================= Drawing ================= */
 function hours() { return '<div class="hrs">' + Array.from({ length: 24 }, (_, i) => `<div>${pad(i)}</div>`).join('') + '</div>'; }
 function colHTML(ds, big) {
@@ -430,13 +490,14 @@ function colHTML(ds, big) {
   }
   const isT = ds === ymd(today0());
   if (isT) { const n = new Date(); out += `<div class="now" style="top:${(n.getHours() + n.getMinutes() / 60) * H}px"></div>`; }
-  return `<div class="col${isT ? ' tod' : ''}" data-date="${ds}">${out}</div>`;
+  const sp = special(ds);
+  return `<div class="col${isT ? ' tod' : ''}${sp && sp.bh ? ' bh' : ''}" data-date="${ds}">${out}</div>`;
 }
 const adBtn = e => { const c = colourOf(e); return `<button class="ad" data-id="${esc(e.id)}" style="background:${c};color:${textOn(c)}">${esc(shown(e))}</button>`; };
 
 function drawWeek() {
   const ws = weekStart(anchor), td = ymd(today0());
-  $('days').innerHTML = '<span></span>' + Array.from({ length: 7 }, (_, i) => { const d = addD(ws, i), ds = ymd(d); return `<button data-day="${ds}" class="${ds === td ? 'today' : ''}" aria-label="Open ${longDate(d)}">${WDN[d.getDay()].slice(0,3)}<b>${d.getDate()}</b>${wxSmall(ds)}</button>`; }).join('');
+  $('days').innerHTML = '<span></span>' + Array.from({ length: 7 }, (_, i) => { const d = addD(ws, i), ds = ymd(d); const sp = special(ds); return `<button data-day="${ds}" class="${ds === td ? 'today' : ''}${sp && sp.bh ? ' bh' : ''}" aria-label="Open ${longDate(d)}${sp ? ', ' + esc(sp.title) : ''}">${WDN[d.getDay()].slice(0,3)}<b>${d.getDate()}</b>${wxSmall(ds)}${spTag(sp, innerWidth >= 700)}</button>`; }).join('');
   const all = Array.from({ length: 7 }, (_, i) => onDate(ymd(addD(ws, i))).filter(e => e.allDay));
   $('alld').hidden = !all.some(a => a.length);
   $('alld').innerHTML = '<span>all day</span>' + all.map(a => `<div>${a.map(adBtn).join('')}</div>`).join('');
@@ -445,8 +506,10 @@ function drawWeek() {
 function drawDay() {
   const ds = ymd(anchor), all = onDate(ds).filter(e => e.allDay), w = weather.days[ds];
   const wx = w ? `<div class="wxline">${wxIcon(wxKind(w.c))}<span>${WXNAME[wxKind(w.c)]}, ${w.hi}° high, ${w.lo}° low</span></div>` : '';
-  $('dayhead').innerHTML = wx + all.map(adBtn).join('');
-  $('dayhead').hidden = !wx && !all.length;
+  const sp = special(ds);
+  const spl = sp ? `<div class="spline ${sp.cls}">${esc(sp.title)}</div>` : '';
+  $('dayhead').innerHTML = spl + wx + all.map(adBtn).join('');
+  $('dayhead').hidden = !spl && !wx && !all.length;
   $('dayv').innerHTML = hours() + colHTML(ds, true);
 }
 function drawList() {
@@ -454,7 +517,7 @@ function drawList() {
   $('list').innerHTML = Array.from({ length: 7 }, (_, i) => {
     const d = addD(ws, i), ds = ymd(d), day = onDate(ds);
     const rows = day.length ? day.map(e => `<button class="li" data-id="${esc(e.id)}"><i style="background:${colourOf(e)}"></i><span>${e.allDay ? 'All day' : fmt(e.s) + '<small>to ' + fmt(e.e) + '</small>'}</span><strong>${esc(shown(e))}</strong></button>`).join('') : '<p class="empty">Nothing booked</p>';
-    return `<div class="day"><h2 class="${ds === td ? 'tod' : ''}">${longDate(d)}${wxSmall(ds)}</h2>${rows}</div>`;
+    return `<div class="day"><h2 class="${ds === td ? 'tod' : ''}">${longDate(d)}${wxSmall(ds)}${spTag(special(ds), true)}</h2>${rows}</div>`;
   }).join('');
 }
 function drawMonth() {
@@ -469,10 +532,11 @@ function drawMonth() {
   let h = '';
   for (let i = 0; i < cells; i++) {
     const d = addD(gs, i), ds = ymd(d), day = onDate(ds), inM = d.getMonth() === first.getMonth();
-    const show = day.length > fit ? fit - 1 : day.length;
+    const sp = special(ds), room = sp ? fit - 1 : fit;
+    const show = day.length > room ? Math.max(0, room - 1) : day.length;
     const bars = day.slice(0, show).map(e => { const c = colourOf(e); return `<span class="mb" style="background:${c};color:${textOn(c)}">${esc(shown(e))}</span>`; }).join('');
     const more = day.length > show ? `<span class="more">${day.length - show} more</span>` : '';
-    h += `<button class="mc${inM ? '' : ' out'}${ds === td ? ' today' : ''}" data-day="${ds}" aria-label="${longDate(d)}"><b>${d.getDate()}</b>${wxSmall(ds)}${bars}${more}</button>`;
+    h += `<button class="mc${inM ? '' : ' out'}${ds === td ? ' today' : ''}${sp && sp.bh ? ' bh' : ''}" data-day="${ds}" aria-label="${longDate(d)}${sp ? ', ' + esc(sp.title) : ''}"><b>${d.getDate()}</b>${wxSmall(ds)}${spTag(sp, innerWidth >= 700)}${bars}${more}</button>`;
   }
   $('month').innerHTML = h;
 }
@@ -520,7 +584,8 @@ function miniMonth(box, state, onPick) {
     const dim = new Date(first.getFullYear(), first.getMonth() + 1, 0).getDate();
     const cells = Math.ceil(((first.getDay() + 6) % 7 + dim) / 7) * 7, td = ymd(today0()), ps = state.sel ? ymd(state.sel) : '';
     let g = ['M','T','W','T','F','S','S'].map(x => `<span>${x}</span>`).join('');
-    for (let i = 0; i < cells; i++) { const d = addD(gs, i), ds = ymd(d); g += `<button type="button" data-pick="${ds}" class="${d.getMonth() !== first.getMonth() ? 'out ' : ''}${ds === td ? 'tod' : ''}" aria-pressed="${ds === ps}" aria-label="${longDate(d)}">${d.getDate()}</button>`; }
+    const fs = state.from ? ymd(state.from) : '';
+    for (let i = 0; i < cells; i++) { const d = addD(gs, i), ds = ymd(d); g += `<button type="button" data-pick="${ds}" class="${d.getMonth() !== first.getMonth() ? 'out ' : ''}${ds === td ? 'tod ' : ''}${fs && ps && fs <= ds && ds < ps ? 'rng' : ''}" aria-pressed="${ds === ps}" aria-label="${longDate(d)}">${d.getDate()}</button>`; }
     box.innerHTML = `<div class="mini-top"><button type="button" data-mv="-1" aria-label="Previous month"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button><b>${MON[first.getMonth()]} ${first.getFullYear()}</b><button type="button" data-mv="1" aria-label="Next month"><svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></button></div><div class="mini-grid">${g}</div>`;
   };
   box.onclick = ev => {
@@ -579,7 +644,7 @@ async function moveEvents(from, to) {
    The rules themselves are kept in Outlook too (in a small settings event on 1 January 2000),
    so the iPhone and the Mac always use the same rules. */
 const DEFAULT_RULES = {
-  'Services and worship': ['The 9', 'The 11', 'Service', 'Mass', 'Communion', 'Eucharist', 'Baptism', 'Wedding', 'Funeral', 'Carol service', 'Carols by Candlelight'],
+  'Services and worship': ['The 9', 'The 11', 'Service', 'Mass', 'Communion', 'Eucharist', 'Baptism', 'Wedding', 'Funeral', 'Carol service', 'Carols by Candlelight', 'Harvest'],
   'Pastoral and groups': ['Small Group', 'Visit', 'Pastoral', 'Meet'],
   'Home and family': ['Keith', 'Mum'],
   'Deliveries': ['Deliveries', 'Uber', 'Just Eat'],
@@ -721,6 +786,8 @@ let drState = { m: today0(), sel: null }, drDraw = null;
 function drawDrawer() {
   const t = today0(), w = weather.days[ymd(t)];
   $('dr-date').textContent = longDate(t);
+  { const sp = special(ymd(t)); if (sp) $('dr-date').insertAdjacentHTML('beforeend', `<span class="dr-sp ${sp.cls}">${esc(sp.name)}</span>`); }
+  $('sp-on').checked = specialOn;
   $('dr-wx').innerHTML = w ? `${wxIcon(wxKind(w.c))}<span>${WXNAME[wxKind(w.c)]} in Burnham, ${w.hi}° high, ${w.lo}° low</span>` : '';
   for (const b of document.querySelectorAll('.dr-views button')) b.setAttribute('aria-pressed', b.dataset.view === view);
   drawCatsMenu(); syncUI();
@@ -838,6 +905,7 @@ function fillTeams(e) {
   if (e.join) $('s-join').href = e.join;
   $('s-teamsnote').hidden = !e.teamsHtml;
 }
+const whenAllDay = (e, d) => { const last = addD(fromYmd(e.endDate), -1); return last > d ? `${rangeText(d, last)}, all day` : `${longDate(d)} ${d.getFullYear()}, all day`; };
 function openEvent(id) {
   const e = evMap.get(id) || search.list.find(x => x.id === id); if (!e) return;
   saveNotesNow();
@@ -845,7 +913,7 @@ function openEvent(id) {
   const d = fromYmd(e.date);
   $('s-col').style.background = colourOf(e);
   $('s-h').textContent = shown(e);
-  $('s-when').textContent = e.allDay ? `${longDate(d)} ${d.getFullYear()}, all day` : `${longDate(d)} ${d.getFullYear()}, ${t12(e.s)} to ${t12(e.e)}`;
+  $('s-when').textContent = e.allDay ? whenAllDay(e, d) : `${longDate(d)} ${d.getFullYear()}, ${t12(e.s)} to ${t12(e.e)}`;
   repLine(e);
   fillTeams(e);
   $('s-addr').hidden = !e.loc; if (e.loc) { $('s-addr').href = mapsUrl(e.loc); $('s-addr').querySelector('span').textContent = e.loc; }
@@ -1020,6 +1088,23 @@ function suggest() {
 
 /* ================= Form ================= */
 let formState = { m: today0(), sel: null }, formMini = null;
+// Last day for all-day events that run over several days.
+let lastState = { m: today0(), sel: null, from: null }, lastMini = null, lastPick = null, span = 0;
+const dayDiff = (a, b) => Math.round((fromYmd(ymd(b)) - fromYmd(ymd(a))) / 864e5);
+function rangeText(a, b) {
+  const sd = x => `${WDN[x.getDay()].slice(0, 3)} ${x.getDate()} ${MON[x.getMonth()].slice(0, 3)}`, n = dayDiff(a, b) + 1;
+  return n <= 1 ? `${longDate(a)} ${a.getFullYear()}, one day` : `${sd(a)} to ${sd(b)}${a.getFullYear() !== b.getFullYear() ? ' ' + b.getFullYear() : ''} (${n} days)`;
+}
+function setLast(d, fromTyping) {
+  const h = $('f-lasthint');
+  lastPick = d;
+  if (d && pick && d < pick) { h.textContent = 'The last day can’t be before the first day.'; h.className = 'hint bad'; }
+  else if (d) { span = pick ? dayDiff(pick, d) : 0; h.textContent = pick ? rangeText(pick, d) : ''; h.className = 'hint'; }
+  else { h.textContent = $('f-last').value.trim() ? 'I can’t read that date. Try 15/1, 15 Jan or Friday.' : ''; h.className = 'hint bad'; }
+  if (d) { lastState.m = new Date(d.getFullYear(), d.getMonth(), 1); lastState.sel = d; if (!fromTyping) $('f-last').value = shortDate(d); }
+  lastState.from = pick;
+  lastMini && lastMini();
+}
 function parseDate(str) {
   const s = str.trim().toLowerCase().replace(/,/g, ' ').replace(/\s+/g, ' ');
   if (!s) return null;
@@ -1052,11 +1137,14 @@ function setPick(d, fromTyping) {
   if (d) { h.textContent = `${longDate(d)} ${d.getFullYear()}`; h.className = 'hint'; formState.m = new Date(d.getFullYear(), d.getMonth(), 1); formState.sel = d; if (!fromTyping) $('f-date').value = shortDate(d); }
   else { h.textContent = $('f-date').value.trim() ? 'I can’t read that date. Try 27/12, 27 Dec, Sunday or tomorrow.' : ''; h.className = 'hint bad'; formState.sel = null; }
   formMini && formMini(); drawRep();
+  if (d && lastMini) setLast(addD(d, span), false);
 }
 function updPreview() {
   const base = $('f-title').value.replace(PRE, '').trim(), st = $('f-start').value, ad = $('f-allday').checked;
   $('f-preview').innerHTML = !base ? 'The start time is added to the title for you.' : ad ? `Shows as <b>${esc(base)}</b>` : st ? `Shows as <b>${esc(withTime(base, toH(st)))}</b>` : '';
   $('f-times').hidden = ad;
+  $('f-lastbox').hidden = !ad;
+  $('f-date').previousElementSibling.textContent = ad ? 'First day' : 'Date';
 }
 function formCats(sel) {
   const none = !sel.some(inMaster);
@@ -1085,7 +1173,13 @@ function openForm(e, date, hour, series, dup) {
   formMini = miniMonth($('f-mini'), formState, x => setPick(x, false));
   $('f-repbox').hidden = !!(e && !dup && !series && e.type !== 'singleInstance');
   loadRecurrence(series ? e.recurrence : null, d);
+  lastMini = null;
+  span = e && e.allDay ? Math.max(0, dayDiff(fromYmd(e.date), fromYmd(e.endDate)) - 1) : 0;
   setPick(d, false);
+  $('f-last').value = '';
+  lastState = { m: new Date(d.getFullYear(), d.getMonth(), 1), sel: addD(d, span), from: d };
+  lastMini = miniMonth($('f-lastmini'), lastState, x => setLast(x, false));
+  setLast(addD(d, span), false);
   $('f-cats').innerHTML = formCats(e ? e.cats : [CATDEF[0].name]);
   formEditor.set(e ? e.notes : '');
   const notes = [];
@@ -1104,6 +1198,8 @@ function submitForm(ev) {
   const base = $('f-title').value.replace(PRE, '').trim(), ad = $('f-allday').checked;
   if (!base) return fail('Please give the event a title.');
   if (!pick) return fail('Please choose or type a date.');
+  if (ad && !lastPick) return fail('Please choose or type the last day.');
+  if (ad && lastPick < pick) return fail('The last day can’t be before the first day.');
   let s = 0, e = 0;
   if (!ad) {
     if (!$('f-start').value || !$('f-end').value) return fail('Please set a start and end time.');
@@ -1125,7 +1221,7 @@ function submitForm(ev) {
     subject: ad ? base : withTime(base, s),
     isAllDay: ad,
     start: { dateTime: ad ? `${date}T00:00:00` : `${date}T${fmt(s)}:00`, timeZone: TZ },
-    end: { dateTime: ad ? `${ymd(addD(pick, 1))}T00:00:00` : `${date}T${fmt(e)}:00`, timeZone: TZ },
+    end: { dateTime: ad ? `${ymd(addD(lastPick, 1))}T00:00:00` : `${date}T${fmt(e)}:00`, timeZone: TZ },
     categories: chosen ? [chosen, ...keep] : keep,
     location: { displayName: $('f-loc').value.trim() },
     body: { contentType: 'html', content: joinBody(web, notes, old ? old.teamsHtml : '') }
@@ -1172,7 +1268,7 @@ function runSearch() {
   const past = hits.filter(e => e.date < td).sort((a, b) => b.date.localeCompare(a.date) || b.s - a.s);
   $('q-count').textContent = hits.length ? (hits.length === 1 ? '1 event found' : hits.length + ' events found') : 'Nothing found.';
   const mark = t => { const i = t.toLowerCase().indexOf(q); return i < 0 ? esc(t) : esc(t.slice(0, i)) + '<mark>' + esc(t.slice(i, i + q.length)) + '</mark>' + esc(t.slice(i + q.length)); };
-  const row = e => `<button type="button" class="qr" data-q="${esc(e.id)}"><i style="background:${colourOf(e)}"></i><b>${mark(shown(e))}</b><span>${shortDate(fromYmd(e.date))}${e.allDay ? ', all day' : ', ' + t12(e.s) + ' to ' + t12(e.e)}</span></button>`;
+  const row = e => `<button type="button" class="qr" data-q="${esc(e.id)}"><i style="background:${colourOf(e)}"></i><b>${mark(shown(e))}</b><span>${shortDate(fromYmd(e.date))}${e.allDay ? (e.endDate > ymd(addD(fromYmd(e.date), 1)) ? ' to ' + shortDate(addD(fromYmd(e.endDate), -1)) : '') + ', all day' : ', ' + t12(e.s) + ' to ' + t12(e.e)}</span></button>`;
   $('q-res').innerHTML = (up.length ? '<h3>Coming up</h3>' + up.slice(0, 100).map(row).join('') : '') + (past.length ? '<h3>Earlier</h3>' + past.slice(0, 100).map(row).join('') : '');
 }
 
@@ -1279,6 +1375,7 @@ function wire() {
   $('dr-search').addEventListener('click', openSearch);
   $('cat-add').addEventListener('click', () => openCat(null));
   $('cat-sweep').addEventListener('click', () => sweep(true));
+  $('sp-on').addEventListener('change', () => { specialOn = $('sp-on').checked; local.set('cal-special', specialOn); render(); });
   $('dr-cats').addEventListener('click', ev => { const b = ev.target.closest('[data-catname]'); if (b) openCat(b.dataset.catname); });
   $('c-cols').addEventListener('click', ev => { const b = ev.target.closest('[data-preset]'); if (!b) return; catEdit.color = b.dataset.preset; drawColGrid(); });
   $('c-save').addEventListener('click', saveCat);
@@ -1398,6 +1495,8 @@ function wire() {
     if (!(e > s)) $('f-end').value = fmt(Math.min(s + 1, 23 + 55 / 60));
   });
   $('f-allday').addEventListener('change', updPreview);
+  $('f-last').addEventListener('input', () => setLast(parseDate($('f-last').value), true));
+  $('f-last').addEventListener('change', () => { if (lastPick) $('f-last').value = shortDate(lastPick); });
   for (const id of ['f-rep','f-unit','f-endtype']) $(id).addEventListener('change', drawRep);
   $('f-dows').addEventListener('click', ev => { const b = ev.target.closest('[data-dow]'); if (!b) return; const d = b.dataset.dow; rep.touched = true; rep.dows = rep.dows.includes(d) ? rep.dows.filter(x => x !== d) : [...rep.dows, d]; drawRep(); });
   $('f-mopts').addEventListener('change', ev => { rep.mode = ev.target.value; });
@@ -1432,10 +1531,17 @@ async function start() {
   }
   $('app').hidden = false;
   $('who').textContent = 'Signed in as ' + (account.username || account.name || '');
-  $('ver').textContent = 'App version: 22 December (duplicate events)';
+  $('ver').textContent = 'App version: 22 December (special days)';
   loadCache(); wire(); render(); syncUI();
   loadWeather();
-  await loadCategories(); await loadRules(); render();
+  loadBankHols();
+  await loadCategories(); await loadRules();
+  if (!local.get('cal-rules-h1', false)) {
+    const S = 'Services and worship';
+    if (rulesId && rules[S] && !rules[S].some(w => /^harvest$/i.test(w))) { rules[S].push('Harvest'); saveRules().catch(() => {}); }
+    local.set('cal-rules-h1', true);
+  }
+  render();
   flush(); ensure();
   if (!local.get('cal-sweep1', false)) sweep(false);
 }

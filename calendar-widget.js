@@ -1,6 +1,6 @@
 // Calendar widget for Scriptable: a small (2x2) Home Screen widget
 // showing today's day and date and your next events, in your Outlook colours,
-// using the app's light Cloud look.
+// using the app's light Cloud look. On bank holidays and key church days it names the day under the date.
 // First time: run this script once inside the Scriptable app to sign in.
 
 const CLIENT_ID = 'c0a5e853-c137-4a35-9a1e-73887e85ce21';
@@ -102,7 +102,33 @@ async function loadData() {
   return data;
 }
 
-function build(data, note) {
+// Bank holidays (government list for England and Wales, saved on the phone) and church days (worked out from Easter).
+const bhPath = fm.joinPath(fm.documentsDirectory(), 'calendar-widget-bankholidays.json');
+async function bankHolidays() {
+  let saved = fm.fileExists(bhPath) ? JSON.parse(fm.readString(bhPath)) : { at: 0, days: {} };
+  if (Date.now() - saved.at > 7 * 864e5) {
+    try {
+      const d = await new Request('https://www.gov.uk/bank-holidays.json').loadJSON(), days = {};
+      for (const x of d['england-and-wales'].events) days[x.date] = x.title.replace(/'/g, '’');
+      saved = { at: Date.now(), days }; fm.writeString(bhPath, JSON.stringify(saved));
+    } catch (e) {}
+  }
+  return saved.days;
+}
+function churchDay(d) {
+  const y = d.getFullYear(), add = (x, n) => new Date(x.getFullYear(), x.getMonth(), x.getDate() + n);
+  const a = y % 19, b = Math.floor(y / 100), c = y % 100, dd = Math.floor(b / 4), e = b % 4, f = Math.floor((b + 8) / 25), g = Math.floor((b - f + 1) / 3);
+  const h = (19 * a + b - dd - g + 15) % 30, i = Math.floor(c / 4), k = c % 4, l = (32 + 2 * e + 2 * i - h - k) % 7, m = Math.floor((a + 11 * h + 22 * l) / 451);
+  const ea = new Date(y, Math.floor((h + l - 7 * m + 114) / 31) - 1, ((h + l - 7 * m + 114) % 31) + 1);
+  const xmas = new Date(y, 11, 25), n8 = new Date(y, 10, 8), list = [
+    [add(ea, -46), 'Ash Wednesday'], [add(ea, -21), 'Mothering Sunday'], [add(ea, -7), 'Palm Sunday'], [add(ea, -3), 'Maundy Thursday'],
+    [add(ea, -2), 'Good Friday'], [ea, 'Easter Day'], [add(ea, 49), 'Pentecost'], [add(xmas, -(xmas.getDay() || 7) - 21), 'Advent Sunday'],
+    [add(n8, (7 - n8.getDay()) % 7), 'Remembrance Sunday'], [new Date(y, 11, 24), 'Christmas Eve'], [xmas, 'Christmas Day']];
+  const hit = list.find(([x]) => ymd(x) === ymd(d));
+  return hit ? hit[1] : '';
+}
+
+function build(data, note, sp) {
   const w = new ListWidget();
   const g = new LinearGradient();
   g.colors = [new Color('#ffffff'), new Color('#f2f5f9')]; g.locations = [0, 1];
@@ -121,7 +147,12 @@ function build(data, note) {
   day.font = Font.boldSystemFont(14); day.textColor = new Color('#2f6fed'); day.lineLimit = 1; day.minimumScaleFactor = .7;
   const mon = col.addText(MONTHS[now.getMonth()]);
   mon.font = Font.mediumSystemFont(12); mon.textColor = new Color('#667085'); mon.lineLimit = 1;
-  w.addSpacer(8);
+  if (sp && sp.name) {
+    w.addSpacer(3);
+    const s = w.addText(sp.name);
+    s.font = Font.boldSystemFont(11); s.textColor = new Color(sp.church ? '#6a4cc9' : '#2f8a46'); s.lineLimit = 1; s.minimumScaleFactor = .8;
+  }
+  w.addSpacer(sp && sp.name ? 5 : 8);
 
   if (data.needsSignIn) {
     const t = w.addText('Open Scriptable and run this script once to sign in.');
@@ -143,7 +174,8 @@ function build(data, note) {
     const t = w.addText('Nothing else today');
     t.font = Font.systemFont(13); t.textColor = new Color('#667085');
   }
-  for (const e of list.slice(0, 3)) {
+  const max = sp && sp.name ? 2 : 3;
+  for (const e of list.slice(0, max)) {
     const row = w.addStack(); row.centerAlignContent();
     const bar = row.addStack(); bar.size = new Size(4, 26); bar.cornerRadius = 2; bar.backgroundColor = new Color(e.col);
     row.addSpacer(6);
@@ -154,7 +186,7 @@ function build(data, note) {
     title.font = Font.semiboldSystemFont(12); title.textColor = new Color('#14213d'); title.lineLimit = 1;
     w.addSpacer(4);
   }
-  if (list.length > 3) { const m = w.addText(`${list.length - 3} more`); m.font = Font.systemFont(10); m.textColor = new Color('#667085'); }
+  if (list.length > max) { const m = w.addText(`${list.length - max} more`); m.font = Font.systemFont(10); m.textColor = new Color('#667085'); }
   w.addSpacer();
   if (note) { const n = w.addText(note); n.font = Font.systemFont(9); n.textColor = new Color('#667085'); }
   return w;
@@ -167,7 +199,10 @@ catch (e) {
   else if (!config.runsInWidget) { const a = new Alert(); a.title = 'Calendar widget'; a.message = e.message; a.addAction('OK'); await a.presentAlert(); data = { events: [] }; }
   else data = { events: [] };
 }
-const widget = build(data, note);
+const today = new Date(), church = churchDay(today);
+let bh = '';
+try { bh = (await bankHolidays())[ymd(today)] || ''; } catch (e) {}
+const widget = build(data, note, { name: church || bh, church: !!church });
 if (config.runsInWidget) Script.setWidget(widget);
 else await widget.presentSmall();
 Script.complete();
