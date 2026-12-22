@@ -290,6 +290,7 @@ async function ensure(force) {
       const keep = pendingIds();
       for (const [id, e] of evMap) if (e.date >= from && e.date < to && !keep.has(id) && !String(id).startsWith('tmp-')) evMap.delete(id);
       for (const e of list) if (!keep.has(e.id)) evMap.set(e.id, e);
+      autoColour(list);
       for (let d = fromYmd(from); ymd(d) < to; d = addD(d, 7)) loaded.add(ymd(d));
       lastSync = Date.now(); saveCache(); render(); syncUI();
     } catch (e) {
@@ -551,6 +552,7 @@ function openCat(name) {
   $('c-name').readOnly = !!fixed;
   $('c-hint').textContent = fixed ? 'Reminders is Outlook’s Red category, so its name stays the same.' : c ? 'Changes go straight to Outlook, so they show on your iPhone, Mac and in Outlook.' : 'Your new category is added to Outlook, so it shows everywhere.';
   $('c-del').hidden = !c || fixed;
+  $('c-words').value = c ? (rules[c.name] || []).join(', ') : '';
   $('c-warn').hidden = true; $('c-save').disabled = false;
   drawColGrid(); openSheet();
   if (!c) $('c-name').focus();
@@ -572,6 +574,78 @@ async function moveEvents(from, to) {
   }
   return list.length;
 }
+/* ================= Colour rules =================
+   Events with no colour get one from words in their title, saved to Outlook.
+   The rules themselves are kept in Outlook too (in a small settings event on 1 January 2000),
+   so the iPhone and the Mac always use the same rules. */
+const DEFAULT_RULES = {
+  'Services and worship': ['The 9', 'The 11', 'Service', 'Mass', 'Communion', 'Eucharist', 'Baptism', 'Wedding', 'Funeral', 'Carol service', 'Carols by Candlelight'],
+  'Pastoral and groups': ['Small Group', 'Visit', 'Pastoral', 'Meet'],
+  'Home and family': ['Keith', 'Mum'],
+  'Deliveries': ['Deliveries', 'Uber', 'Just Eat'],
+  'Rest and time off': ['Time Off', 'Sabbath', 'Day off', 'Holiday', 'Annual leave']
+};
+const SETTINGS_TITLE = 'Calendar app settings';
+let rules = local.get('cal-rules', null) || DEFAULT_RULES;
+let rulesId = local.get('cal-rules-id', '');
+const noColour = new Set(local.get('cal-nocolour', []));
+const autoDone = new Set(); // keys coloured in this session, so a series is only sent once
+const enc = o => btoa(unescape(encodeURIComponent(JSON.stringify(o))));
+const dec = s => JSON.parse(decodeURIComponent(escape(atob(s))));
+async function loadRules() {
+  try {
+    const d = await graph('/me/calendarView?startDateTime=2000-01-01T00:00:00&endDateTime=2000-01-02T00:00:00&$select=subject,body&$top=20');
+    const ev = (d.value || []).find(x => x.subject === SETTINGS_TITLE);
+    if (!ev) return;
+    const m = (ev.body?.content || '').replace(/<[^>]+>/g, '').match(/CALAPP:([A-Za-z0-9+\/=]+)/);
+    if (m) { rules = dec(m[1]).rules || rules; rulesId = ev.id; local.set('cal-rules', rules); local.set('cal-rules-id', rulesId); }
+  } catch (e) {}
+}
+async function saveRules() {
+  local.set('cal-rules', rules);
+  const content = `Please leave this event in place. It keeps the colour rules for your Calendar app, so your iPhone and Mac stay in step.\n\nCALAPP:${enc({ rules })}`;
+  if (rulesId) {
+    try { await graph(`/me/events/${encodeURIComponent(rulesId)}`, { method: 'PATCH', body: { body: { contentType: 'text', content } } }); return; }
+    catch (e) { if (e.status !== 404) throw e; }
+  }
+  const g = await graph('/me/events', { method: 'POST', body: {
+    subject: SETTINGS_TITLE, isAllDay: true, showAs: 'free', isReminderOn: false,
+    start: { dateTime: '2000-01-01T00:00:00', timeZone: TZ }, end: { dateTime: '2000-01-02T00:00:00', timeZone: TZ },
+    body: { contentType: 'text', content }
+  } });
+  rulesId = g.id; local.set('cal-rules-id', rulesId);
+}
+const kwRe = k => new RegExp('(^|[^a-z0-9])' + k.toLowerCase().replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '($|[^a-z0-9])', 'i');
+function ruleFor(subject) {
+  const t = clean(subject).toLowerCase();
+  for (const c of catList()) for (const w of rules[c.name] || []) if (w.trim() && kwRe(w.trim()).test(t)) return c.name;
+  return '';
+}
+function autoColour(list) {
+  if (!master.size) return 0;
+  let n = 0;
+  for (const e of list) {
+    if (!e || String(e.id).startsWith('tmp-') || e.subject === SETTINGS_TITLE || (e.cats || []).some(inMaster)) continue;
+    const k = catKey(e); if (autoDone.has(k) || noColour.has(k)) continue;
+    const cat = ruleFor(e.subject); if (!cat) continue;
+    autoDone.add(k); n++;
+    const cats = [cat, ...(e.cats || [])];
+    for (const x of [...evMap.values(), ...search.list]) if (catKey(x) === k) x.cats = cats;
+    change({ op: 'patch', id: k, body: { categories: cats }, series: k !== e.id });
+  }
+  if (n) { render(); saveCache(); }
+  return n;
+}
+async function sweep(manual) {
+  if (!navigator.onLine) { if (manual) toast('You need to be online to do this.'); return; }
+  if (manual) { closeDrawer(); toast('Checking your events from the past year and the year ahead…'); }
+  search.at = 0; await loadSearch();
+  const n = autoColour([...search.list, ...evMap.values()]);
+  local.set('cal-sweep1', true);
+  if (n || manual) toast(n ? `Colouring ${n === 1 ? '1 event or series' : n + ' events and series'} in Outlook.` : 'Everything that matches your rules already has a colour.', { ms: 5000 });
+}
+const parseWords = s => [...new Set(s.split(',').map(w => w.trim()).filter(Boolean))];
+
 async function saveCat() {
   const w = $('c-warn'), fail = m => { w.textContent = m; w.hidden = false; };
   if (!navigator.onLine) return fail('You need to be online to change categories.');
@@ -582,9 +656,12 @@ async function saveCat() {
   if ((!o || renaming) && clash && (!o || clash.name !== o.name)) return fail('You already have a category with that name.');
   $('c-save').disabled = true;
   try {
+    const words = parseWords($('c-words').value);
+    let key = o ? o.name : '';
     if (!o) {
       const made = await graph('/me/outlook/masterCategories', { method: 'POST', body: { displayName: name, color: catEdit.color } });
       master.set(made.displayName.toLowerCase(), { id: made.id, name: made.displayName, color: made.color });
+      key = made.displayName;
       toast(`Added “${name}”.`);
     } else if (renaming) {
       const ok = await ask(`Rename to “${name}”?`, 'Outlook can’t rename a category, so the app will make a new one and move your events across from the past year and the year ahead.', [{ key: 'y', label: 'Rename', cls: 'main' }, { key: '', label: 'Cancel' }]);
@@ -594,14 +671,23 @@ async function saveCat() {
       const n = await moveEvents(o.name, made.displayName);
       await graph(`/me/outlook/masterCategories/${encodeURIComponent(o.id)}`, { method: 'DELETE' });
       master.delete(o.name.toLowerCase());
+      delete rules[o.name]; key = made.displayName;
       toast(`Renamed. ${n === 1 ? '1 event' : n + ' events'} moved across.`);
     } else if (catEdit.color !== o.preset) {
       await graph(`/me/outlook/masterCategories/${encodeURIComponent(o.id)}`, { method: 'PATCH', body: { color: catEdit.color } });
       master.get(o.name.toLowerCase()).color = catEdit.color;
       toast('Colour changed everywhere.');
     }
+    const before = JSON.stringify(rules[key] || []);
+    if (words.length) rules[key] = words; else delete rules[key];
+    const rulesChanged = before !== JSON.stringify(rules[key] || []) || renaming;
     local.set('cal-master', [...master.values()]);
     closeSheet(); render(); saveCache();
+    if (rulesChanged) {
+      await saveRules();
+      const n = autoColour([...search.list, ...evMap.values()]);
+      if (!o || renaming || catEdit.color === o.preset) toast(n ? `Rules saved. Colouring ${n === 1 ? '1 matching event' : n + ' matching events'}.` : 'Rules saved.');
+    }
   } catch (err) { $('c-save').disabled = false; fail(err.offline ? 'You need to be online to change categories.' : 'Outlook didn’t accept that: ' + err.message); }
 }
 async function deleteCat() {
@@ -624,6 +710,7 @@ async function deleteCat() {
     else for (const x of [...evMap.values(), ...search.list]) x.cats = (x.cats || []).filter(c => c.toLowerCase() !== o.name.toLowerCase());
     await graph(`/me/outlook/masterCategories/${encodeURIComponent(o.id)}`, { method: 'DELETE' });
     master.delete(o.name.toLowerCase()); local.set('cal-master', [...master.values()]);
+    if (rules[o.name]) { delete rules[o.name]; saveRules().catch(() => {}); }
     closeSheet(); render(); saveCache();
     toast(key === 'move' ? `Deleted. ${n === 1 ? '1 event' : n + ' events'} moved to ${catLabel(target)}.` : `Deleted “${o.label}”.`);
   } catch (err) { toast('Outlook didn’t accept that: ' + err.message); }
@@ -768,9 +855,15 @@ function openEvent(id) {
   openSheet();
 }
 function setCategory(e, name) {
+  const k = catKey(e), series = k !== e.id;
   const cats = name ? [name, ...e.cats.filter(c => !inMaster(c))] : e.cats.filter(c => !inMaster(c));
-  e.cats = cats; $('s-cats').innerHTML = catOpts(e); $('s-col').style.background = colourOf(e); render();
-  change({ op: 'patch', id: e.id, body: { categories: cats } });
+  for (const x of [...evMap.values(), ...search.list]) if (catKey(x) === k) x.cats = cats;
+  e.cats = cats;
+  if (!name) noColour.add(k); else noColour.delete(k);
+  local.set('cal-nocolour', [...noColour]);
+  $('s-cats').innerHTML = catOpts(e); $('s-col').style.background = colourOf(e); render();
+  change({ op: 'patch', id: k, body: { categories: cats }, series });
+  if (series) toast('Colour saved for every date in this series.');
 }
 function notesChanged() { notesDirty = true; $('s-saved').textContent = 'Saving…'; clearTimeout(notesTimer); notesTimer = setTimeout(saveNotesNow, 1200); }
 function saveNotesNow() {
@@ -1025,6 +1118,7 @@ function submitForm(ev) {
   const chosen = (document.querySelector('input[name="f-cat"]:checked') || {}).value || '';
   const old = editing ? editing.ev : null;
   const keep = old ? old.cats.filter(c => !inMaster(c)) : [];
+  if (old && !chosen) { noColour.add(catKey(old)); local.set('cal-nocolour', [...noColour]); }
   const date = ymd(pick), notes = formEditor.get();
   const body = {
     subject: ad ? base : withTime(base, s),
@@ -1143,6 +1237,7 @@ function wire() {
   for (const b of document.querySelectorAll('.dr-views button')) b.addEventListener('click', () => setView(b.dataset.view));
   $('dr-search').addEventListener('click', openSearch);
   $('cat-add').addEventListener('click', () => openCat(null));
+  $('cat-sweep').addEventListener('click', () => sweep(true));
   $('dr-cats').addEventListener('click', ev => { const b = ev.target.closest('[data-catname]'); if (b) openCat(b.dataset.catname); });
   $('c-cols').addEventListener('click', ev => { const b = ev.target.closest('[data-preset]'); if (!b) return; catEdit.color = b.dataset.preset; drawColGrid(); });
   $('c-save').addEventListener('click', saveCat);
@@ -1297,8 +1392,9 @@ async function start() {
   $('who').textContent = 'Signed in as ' + (account.username || account.name || '');
   loadCache(); wire(); render(); syncUI();
   loadWeather();
-  await loadCategories(); render();
+  await loadCategories(); await loadRules(); render();
   flush(); ensure();
+  if (!local.get('cal-sweep1', false)) sweep(false);
 }
 start();
 })();

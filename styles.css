@@ -250,3 +250,4 @@ svg .cl{stroke:var(--cloud)}svg .su{stroke:var(--sun)}svg .ra{stroke:var(--rain)
 .catrow i{flex:none;width:20px;height:20px;border-radius:6px;box-shadow:inset 0 -2px 0 rgba(0,0,0,.12)}
 .catrow span{flex:1}
 .catrow svg{width:18px;height:18px;color:var(--soft)}
+.dr-link{margin-top:8px;min-height:44px;padding:0 4px;border:0;background:none;color:var(--acc);font-weight:600;text-align:left}
