@@ -1,5 +1,6 @@
 // Calendar widget for Scriptable: a small (2x2) Home Screen widget
-// showing today's day and date and your next events, in your Outlook colours.
+// showing today's day and date and your next events, in your Outlook colours,
+// using the app's light Cloud look.
 // First time: run this script once inside the Scriptable app to sign in.
 
 const CLIENT_ID = 'c0a5e853-c137-4a35-9a1e-73887e85ce21';
@@ -104,7 +105,7 @@ async function loadData() {
 function build(data, note) {
   const w = new ListWidget();
   const g = new LinearGradient();
-  g.colors = [new Color('#123461'), new Color('#0a2540')]; g.locations = [0, 1];
+  g.colors = [new Color('#ffffff'), new Color('#f2f5f9')]; g.locations = [0, 1];
   w.backgroundGradient = g;
   w.setPadding(13, 14, 12, 14);
   w.url = APP_URL;
@@ -113,18 +114,18 @@ function build(data, note) {
   const now = new Date(), td = ymd(now);
   const head = w.addStack(); head.centerAlignContent();
   const num = head.addText(String(now.getDate()));
-  num.font = Font.lightSystemFont(36); num.textColor = Color.white(); num.minimumScaleFactor = .8;
+  num.font = Font.lightSystemFont(36); num.textColor = new Color('#14213d'); num.minimumScaleFactor = .8;
   head.addSpacer(8);
   const col = head.addStack(); col.layoutVertically();
   const day = col.addText(DAYS[now.getDay()]);
-  day.font = Font.boldSystemFont(14); day.textColor = new Color('#ff8fab'); day.lineLimit = 1; day.minimumScaleFactor = .7;
+  day.font = Font.boldSystemFont(14); day.textColor = new Color('#2f6fed'); day.lineLimit = 1; day.minimumScaleFactor = .7;
   const mon = col.addText(MONTHS[now.getMonth()]);
-  mon.font = Font.mediumSystemFont(12); mon.textColor = new Color('#b9c9db'); mon.lineLimit = 1;
+  mon.font = Font.mediumSystemFont(12); mon.textColor = new Color('#667085'); mon.lineLimit = 1;
   w.addSpacer(8);
 
   if (data.needsSignIn) {
     const t = w.addText('Open Scriptable and run this script once to sign in.');
-    t.font = Font.systemFont(12); t.textColor = new Color('#b9c9db');
+    t.font = Font.systemFont(12); t.textColor = new Color('#667085');
     w.addSpacer();
     return w;
   }
@@ -137,10 +138,10 @@ function build(data, note) {
     list = data.events.filter(e => e.allDay ? e.date <= tms && tms < e.endDate : e.date === tms);
     label = list.length ? 'Tomorrow' : '';
   }
-  if (label) { const l = w.addText(label); l.font = Font.semiboldSystemFont(11); l.textColor = new Color('#8fd3ff'); w.addSpacer(3); }
+  if (label) { const l = w.addText(label); l.font = Font.semiboldSystemFont(11); l.textColor = new Color('#2f6fed'); w.addSpacer(3); }
   if (!list.length) {
     const t = w.addText('Nothing else today');
-    t.font = Font.systemFont(13); t.textColor = new Color('#b9c9db');
+    t.font = Font.systemFont(13); t.textColor = new Color('#667085');
   }
   for (const e of list.slice(0, 3)) {
     const row = w.addStack(); row.centerAlignContent();
@@ -148,14 +149,14 @@ function build(data, note) {
     row.addSpacer(6);
     const txt = row.addStack(); txt.layoutVertically();
     const time = txt.addText(e.allDay ? 'All day' : t12(e.s));
-    time.font = Font.semiboldSystemFont(10); time.textColor = new Color('#8fd3ff');
+    time.font = Font.semiboldSystemFont(10); time.textColor = new Color('#2f6fed');
     const title = txt.addText(e.title);
-    title.font = Font.semiboldSystemFont(12); title.textColor = Color.white(); title.lineLimit = 1;
+    title.font = Font.semiboldSystemFont(12); title.textColor = new Color('#14213d'); title.lineLimit = 1;
     w.addSpacer(4);
   }
-  if (list.length > 3) { const m = w.addText(`${list.length - 3} more`); m.font = Font.systemFont(10); m.textColor = new Color('#b9c9db'); }
+  if (list.length > 3) { const m = w.addText(`${list.length - 3} more`); m.font = Font.systemFont(10); m.textColor = new Color('#667085'); }
   w.addSpacer();
-  if (note) { const n = w.addText(note); n.font = Font.systemFont(9); n.textColor = new Color('#b9c9db'); }
+  if (note) { const n = w.addText(note); n.font = Font.systemFont(9); n.textColor = new Color('#667085'); }
   return w;
 }
 
