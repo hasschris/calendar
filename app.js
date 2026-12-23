@@ -493,14 +493,30 @@ function colHTML(ds, big) {
   const sp = special(ds);
   return `<div class="col${isT ? ' tod' : ''}${sp && sp.bh ? ' bh' : ''}" data-date="${ds}">${out}</div>`;
 }
-const adBtn = e => { const c = colourOf(e); return `<button class="ad" data-id="${esc(e.id)}" style="background:${c};color:${textOn(c)}">${esc(shown(e))}</button>`; };
+const adBtn = (e, ds) => { const c = colourOf(e), n = dayDiff(fromYmd(e.date), fromYmd(e.endDate)); return `<button class="ad" data-id="${esc(e.id)}" style="background:${c};color:${textOn(c)}">${esc(shown(e))}${n > 1 ? `<small>Day ${dayDiff(fromYmd(e.date), fromYmd(ds)) + 1} of ${n}</small>` : ''}</button>`; };
 
+// All-day events laid out as bars across a week (ws = its Monday). Overlapping bars go in separate rows (lanes).
+// at/to are day positions 0 to 6; before/after say whether the event carries on outside this week.
+function weekBars(ws, multiOnly) {
+  const from = ymd(ws), end = ymd(addD(ws, 7)), lanes = [];
+  return [...evMap.values()]
+    .filter(e => e.allDay && e.date < end && e.endDate > from && (!multiOnly || dayDiff(fromYmd(e.date), fromYmd(e.endDate)) > 1))
+    .sort((a, b) => a.date.localeCompare(b.date) || b.endDate.localeCompare(a.endDate) || String(a.id).localeCompare(String(b.id)))
+    .map(e => {
+      const at = Math.max(0, dayDiff(ws, fromYmd(e.date))), to = Math.min(6, dayDiff(ws, fromYmd(e.endDate)) - 1);
+      let lane = lanes.findIndex(last => last < at); if (lane < 0) lane = lanes.length;
+      lanes[lane] = to;
+      return { e, at, to, lane, before: e.date < from, after: e.endDate > end };
+    });
+}
+const barEnds = b => `${b.before ? ' from' : ''}${b.after ? ' on' : ''}`;
+const barLabel = e => `${esc(shown(e))}, ${esc(rangeText(fromYmd(e.date), addD(fromYmd(e.endDate), -1)))}`;
 function drawWeek() {
   const ws = weekStart(anchor), td = ymd(today0());
   $('days').innerHTML = '<span></span>' + Array.from({ length: 7 }, (_, i) => { const d = addD(ws, i), ds = ymd(d); const sp = special(ds); return `<button data-day="${ds}" class="${ds === td ? 'today' : ''}${sp && sp.bh ? ' bh' : ''}" aria-label="Open ${longDate(d)}${sp ? ', ' + esc(sp.title) : ''}">${WDN[d.getDay()].slice(0,3)}<b>${d.getDate()}</b>${wxSmall(ds)}${spTag(sp, innerWidth >= 700)}</button>`; }).join('');
-  const all = Array.from({ length: 7 }, (_, i) => onDate(ymd(addD(ws, i))).filter(e => e.allDay));
-  $('alld').hidden = !all.some(a => a.length);
-  $('alld').innerHTML = '<span>all day</span>' + all.map(a => `<div>${a.map(adBtn).join('')}</div>`).join('');
+  const bars = weekBars(ws, false);
+  $('alld').hidden = !bars.length;
+  $('alld').innerHTML = `<span style="grid-row:1/span ${Math.max(2, ...bars.map(b => b.lane + 1))}">all day</span>` + bars.map(b => { const c = colourOf(b.e); return `<button class="ad${barEnds(b)}" data-id="${esc(b.e.id)}" style="grid-column:${b.at + 2}/${b.to + 3};grid-row:${b.lane + 1};background:${c};color:${textOn(c)}" aria-label="${barLabel(b.e)}">${esc(shown(b.e))}</button>`; }).join('');
   $('grid').innerHTML = hours() + Array.from({ length: 7 }, (_, i) => colHTML(ymd(addD(ws, i)), false)).join('');
 }
 function drawDay() {
@@ -508,7 +524,7 @@ function drawDay() {
   const wx = w ? `<div class="wxline">${wxIcon(wxKind(w.c))}<span>${WXNAME[wxKind(w.c)]}, ${w.hi}° high, ${w.lo}° low</span></div>` : '';
   const sp = special(ds);
   const spl = sp ? `<div class="spline ${sp.cls}">${esc(sp.title)}</div>` : '';
-  $('dayhead').innerHTML = spl + wx + all.map(adBtn).join('');
+  $('dayhead').innerHTML = spl + wx + all.map(e => adBtn(e, ds)).join('');
   $('dayhead').hidden = !spl && !wx && !all.length;
   $('dayv').innerHTML = hours() + colHTML(ds, true);
 }
@@ -528,15 +544,30 @@ function drawMonth() {
   const hh = document.querySelector('header').getBoundingClientRect().height;
   document.documentElement.style.setProperty('--hh', hh + 'px');
   const cellH = Math.max(92, (innerHeight - hh - 12) / (cells / 7));
-  const fit = Math.max(2, Math.floor((cellH - 40) / 17));
+  const nameLine = innerWidth >= 1000 ? 11 : 21, ROW = 17;
   let h = '';
-  for (let i = 0; i < cells; i++) {
-    const d = addD(gs, i), ds = ymd(d), day = onDate(ds), inM = d.getMonth() === first.getMonth();
-    const sp = special(ds), room = sp ? fit - 1 : fit;
-    const show = day.length > room ? Math.max(0, room - 1) : day.length;
-    const bars = day.slice(0, show).map(e => { const c = colourOf(e); return `<span class="mb" style="background:${c};color:${textOn(c)}">${esc(shown(e))}</span>`; }).join('');
-    const more = day.length > show ? `<span class="more">${day.length - show} more</span>` : '';
-    h += `<button class="mc${inM ? '' : ' out'}${ds === td ? ' today' : ''}${sp && sp.bh ? ' bh' : ''}" data-day="${ds}" aria-label="${longDate(d)}${sp ? ', ' + esc(sp.title) : ''}"><b>${d.getDate()}</b>${wxSmall(ds)}${spTag(sp, innerWidth >= 700)}${bars}${more}</button>`;
+  for (let w = 0; w < cells; w += 7) {
+    const mon = addD(gs, w), sps = Array.from({ length: 7 }, (_, i) => special(ymd(addD(mon, i))));
+    let bars = weekBars(mon, true);
+    // Bars start below any bank holiday or church day names on the days they cover, so nothing is hidden.
+    const nameH = bars.some(b => sps.some((s, i) => s && i >= b.at && i <= b.to)) ? nameLine + 3 : 0;
+    const most = Math.max(1, Math.floor((cellH - 41 - nameH) / ROW) - 1);
+    const tooMany = bars.filter(b => b.lane >= most); bars = bars.filter(b => b.lane < most);
+    const barIds = new Set([...bars, ...tooMany].map(b => b.e.id));
+    h += '<div class="mw">';
+    for (let i = 0; i < 7; i++) {
+      const d = addD(mon, i), ds = ymd(d), inM = d.getMonth() === first.getMonth(), sp = sps[i];
+      const day = onDate(ds).filter(e => !barIds.has(e.id)), here = b => b.at <= i && i <= b.to;
+      const lanes = Math.max(0, ...bars.filter(here).map(b => b.lane + 1)), extra = tooMany.filter(here).length;
+      const top = lanes ? nameH : sp ? nameLine + 3 : 0;
+      const room = Math.max(0, Math.floor((cellH - 41 - top) / ROW) - lanes);
+      const show = day.length + extra > room || extra ? Math.max(0, Math.min(day.length, room - 1)) : day.length;
+      const evs = day.slice(0, show).map(e => { const c = colourOf(e); return `<span class="mb" style="background:${c};color:${textOn(c)}">${esc(shown(e))}</span>`; }).join('');
+      const left = day.length - show + extra, name = spTag(sp, innerWidth >= 700);
+      const gap = lanes ? (nameH ? `<span class="msp" style="height:${nameH - 2}px">${name}</span>` : '') + `<span class="msp" style="height:${lanes * ROW - 2}px"></span>` : name;
+      h += `<button class="mc${inM ? '' : ' out'}${ds === td ? ' today' : ''}${sp && sp.bh ? ' bh' : ''}" data-day="${ds}" aria-label="${longDate(d)}${sp ? ', ' + esc(sp.title) : ''}"><b>${d.getDate()}</b>${wxSmall(ds)}${gap}${evs}${left ? `<span class="more">${left} more</span>` : ''}</button>`;
+    }
+    h += bars.map(b => { const c = colourOf(b.e); return `<button class="mspan${barEnds(b)}" data-id="${esc(b.e.id)}" style="--a:${b.at};--n:${b.to - b.at + 1};top:${38 + nameH + b.lane * ROW}px;background:${c};color:${textOn(c)}" aria-label="${barLabel(b.e)}">${esc(shown(b.e))}</button>`; }).join('') + '</div>';
   }
   $('month').innerHTML = h;
 }
@@ -1531,7 +1562,7 @@ async function start() {
   }
   $('app').hidden = false;
   $('who').textContent = 'Signed in as ' + (account.username || account.name || '');
-  $('ver').textContent = 'App version: 22 December (special days)';
+  $('ver').textContent = 'App version: 23 December (spanning bars)';
   loadCache(); wire(); render(); syncUI();
   loadWeather();
   loadBankHols();

@@ -144,14 +144,14 @@ function build(data, note, sp) {
   const g = new LinearGradient();
   g.colors = [new Color('#ffffff'), new Color('#f2f5f9')]; g.locations = [0, 1];
   w.backgroundGradient = g;
-  w.setPadding(13, 14, 12, 14);
+  w.setPadding(14, 15, 14, 15);
   w.url = APP_URL;
   w.refreshAfterDate = new Date(Date.now() + 15 * 60 * 1000);
 
   const now = new Date(), td = ymd(now);
   const head = w.addStack(); head.centerAlignContent();
   const num = head.addText(String(now.getDate()));
-  num.font = Font.lightSystemFont(36); num.textColor = new Color('#14213d'); num.minimumScaleFactor = .8;
+  num.font = Font.lightSystemFont(sp &amp;&amp; sp.name ? 34 : 32); num.textColor = new Color('#14213d'); num.minimumScaleFactor = .8;
   head.addSpacer(8);
   const col = head.addStack(); col.layoutVertically();
   const day = col.addText(DAYS[now.getDay()]);
@@ -159,11 +159,10 @@ function build(data, note, sp) {
   const mon = col.addText(MONTHS[now.getMonth()]);
   mon.font = Font.mediumSystemFont(12); mon.textColor = new Color('#667085'); mon.lineLimit = 1;
   if (sp &amp;&amp; sp.name) {
-    w.addSpacer(3);
-    const s = w.addText(sp.name);
-    s.font = Font.boldSystemFont(11); s.textColor = new Color(sp.church ? '#6a4cc9' : '#2f8a46'); s.lineLimit = 1; s.minimumScaleFactor = .8;
+    const s = col.addText(sp.name);
+    s.font = Font.boldSystemFont(11); s.textColor = new Color(sp.church ? '#6a4cc9' : '#2f8a46'); s.lineLimit = 1; s.minimumScaleFactor = .7;
   }
-  w.addSpacer(sp &amp;&amp; sp.name ? 5 : 8);
+  w.addSpacer(); // spare room goes here, so the layout always fits with even edges
 
   if (data.needsSignIn) {
     const t = w.addText('Open Scriptable and run this script once to sign in.');
@@ -174,39 +173,43 @@ function build(data, note, sp) {
 
   const nowH = now.getHours() + now.getMinutes() / 60;
   const today = data.events.filter(e =&gt; (e.allDay ? e.date &lt;= td &amp;&amp; td &lt; e.endDate : e.date === td) &amp;&amp; (e.allDay || e.e &gt; nowH));
-  let list = today, label = '';
+  let list = today, label = 'Today';
   if (!list.length) {
     const tm = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1), tms = ymd(tm);
     list = data.events.filter(e =&gt; e.allDay ? e.date &lt;= tms &amp;&amp; tms &lt; e.endDate : e.date === tms);
-    label = list.length ? 'Tomorrow' : '';
+    if (list.length) label = 'Tomorrow';
   }
-  if (label) { const l = w.addText(label); l.font = Font.semiboldSystemFont(11); l.textColor = new Color('#2f6fed'); w.addSpacer(3); }
+  // One line says which day this is and how many more events there are, leaving two events room to breathe.
+  const max = 2, line = w.addStack(); line.centerAlignContent();
+  const l = line.addText(note ? `${label}, ${note}` : label);
+  l.font = Font.semiboldSystemFont(11); l.textColor = new Color('#667085'); l.lineLimit = 1;
+  line.addSpacer();
+  if (list.length &gt; max) { const m = line.addText(`${list.length - max} more`); m.font = Font.mediumSystemFont(11); m.textColor = new Color('#667085'); m.lineLimit = 1; }
+  w.addSpacer(5);
   if (!list.length) {
-    const t = w.addText('Nothing else today');
-    t.font = Font.systemFont(13); t.textColor = new Color('#667085');
+    const t = w.addText('Nothing else booked');
+    t.font = Font.systemFont(13); t.textColor = new Color('#14213d');
+    w.addSpacer();
   }
-  const max = sp &amp;&amp; sp.name ? 2 : 3;
-  for (const e of list.slice(0, max)) {
+  list.slice(0, max).forEach((e, i) =&gt; {
+    if (i) w.addSpacer(7);
     const row = w.addStack(); row.centerAlignContent();
     const bar = row.addStack(); bar.size = new Size(4, 26); bar.cornerRadius = 2; bar.backgroundColor = new Color(e.col);
-    row.addSpacer(6);
+    row.addSpacer(7);
     const txt = row.addStack(); txt.layoutVertically();
     const time = txt.addText(e.allDay ? 'All day' : t12(e.s));
-    time.font = Font.semiboldSystemFont(10); time.textColor = new Color('#2f6fed');
+    time.font = Font.semiboldSystemFont(10); time.textColor = new Color('#2f6fed'); time.lineLimit = 1;
     const title = txt.addText(e.title);
-    title.font = Font.semiboldSystemFont(12); title.textColor = new Color('#14213d'); title.lineLimit = 1;
-    w.addSpacer(4);
-  }
-  if (list.length &gt; max) { const m = w.addText(`${list.length - max} more`); m.font = Font.systemFont(10); m.textColor = new Color('#667085'); }
-  w.addSpacer();
-  if (note) { const n = w.addText(note); n.font = Font.systemFont(9); n.textColor = new Color('#667085'); }
+    title.font = Font.semiboldSystemFont(12); title.textColor = new Color('#14213d'); title.lineLimit = 1; title.minimumScaleFactor = .85;
+  });
+  if (list.length === 1) w.addSpacer();
   return w;
 }
 
 let data, note = '';
 try { data = await loadData(); }
 catch (e) {
-  if (fm.fileExists(cachePath)) { data = JSON.parse(fm.readString(cachePath)); note = 'Offline, showing saved events'; }
+  if (fm.fileExists(cachePath)) { data = JSON.parse(fm.readString(cachePath)); note = 'offline'; }
   else if (!config.runsInWidget) { const a = new Alert(); a.title = 'Calendar widget'; a.message = e.message; a.addAction('OK'); await a.presentAlert(); data = { events: [] }; }
   else data = { events: [] };
 }

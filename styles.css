@@ -40,9 +40,9 @@ header{position:sticky;top:0;z-index:5;background:var(--bg);padding:max(10px,env
 .days .today b{background:var(--acc);color:var(--accink)}
 .wx{display:inline-flex;align-items:center;gap:1px;font-size:12px;color:var(--soft);height:16px}
 .wx svg{width:15px;height:15px;stroke-width:1.6}
-.alld{display:grid;grid-template-columns:30px repeat(7,minmax(0,1fr));padding-bottom:6px}
-.alld>div{display:flex;flex-direction:column;gap:2px;padding:0 1px}
-.alld>span{font-size:11px;color:var(--soft);line-height:1.1;padding-top:2px}
+.alld{display:grid;grid-template-columns:30px repeat(7,minmax(0,1fr));row-gap:2px;padding-bottom:6px}
+.alld>.ad{align-self:start;width:auto;min-width:0;margin:0 1px}
+.alld>span{grid-column:1;font-size:11px;color:var(--soft);line-height:1.1;padding-top:2px}
 .ad{display:block;width:100%;border:0;border-radius:4px;font:600 11px/16px "Barlow Semi Condensed",sans-serif;padding:0 3px;overflow:hidden;white-space:nowrap;text-align:left}
 .dayhead{padding:0 4px 8px;display:flex;flex-direction:column;gap:4px}
 .dayhead .wxline{display:flex;align-items:center;gap:8px;color:var(--soft);font-size:15px}
@@ -87,7 +87,7 @@ header{position:sticky;top:0;z-index:5;background:var(--bg);padding:max(10px,env
 .li small{display:block;font-size:13px}
 .li strong{font-weight:600;overflow-wrap:anywhere}
 .empty{color:var(--soft);margin:4px 0}
-#month{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));grid-auto-rows:minmax(92px,1fr);min-height:calc(100vh - var(--hh,180px));min-height:calc(100dvh - var(--hh,180px));padding:0 max(6px,env(safe-area-inset-right,0px)) max(10px,env(safe-area-inset-bottom,0px)) max(6px,env(safe-area-inset-left,0px))}
+#month{display:grid;grid-template-columns:minmax(0,1fr);grid-auto-rows:minmax(92px,1fr);min-height:calc(100vh - var(--hh,180px));min-height:calc(100dvh - var(--hh,180px));padding:0 max(6px,env(safe-area-inset-right,0px)) max(10px,env(safe-area-inset-bottom,0px)) max(6px,env(safe-area-inset-left,0px))}
 .mc{position:relative;min-height:0;padding:5px 2px 4px;border:0;border-top:1px solid var(--line);background:none;text-align:left;display:flex;flex-direction:column;gap:2px;overflow:hidden}
 .mc b{font-size:15px;font-weight:600;line-height:1;width:28px;height:28px;display:grid;place-items:center;border-radius:8px;margin-bottom:2px}
 .mc .wx{position:absolute;top:6px;right:2px}
@@ -271,3 +271,16 @@ svg .cl{stroke:var(--cloud)}svg .su{stroke:var(--sun)}svg .ra{stroke:var(--rain)
 .dr-sp.ch{color:#6a4cc9}
 .dr-sp.hv{color:var(--soft);font-weight:500;font-style:italic}
 .dr-switch{margin:8px 0 4px;font-size:15px}
+/* events that run across several days */
+.mw{position:relative;display:grid;grid-template-columns:repeat(7,minmax(0,1fr));min-height:0}
+.mc>*{flex:none}
+.msp{display:block;overflow:hidden}
+.mspan{position:absolute;left:calc(var(--a)*100%/7 + 2px);width:calc(var(--n)*100%/7 - 4px);height:15px;border:0;border-radius:3px;padding:0 4px;font:600 11px/15px "Barlow Semi Condensed",sans-serif;text-align:left;white-space:nowrap;overflow:hidden}
+.mspan.from{left:0;width:calc(var(--n)*100%/7 - 2px)}
+.mspan.on{width:calc(var(--n)*100%/7 - 2px)}
+.mspan.from.on{width:100%}
+.alld>.ad.from{margin-left:0}
+.alld>.ad.on{margin-right:0}
+.ad.from,.mspan.from{border-top-left-radius:0;border-bottom-left-radius:0}
+.ad.on,.mspan.on{border-top-right-radius:0;border-bottom-right-radius:0}
+.dayhead .ad small{display:block;font-size:13px;font-weight:500;opacity:.85}
